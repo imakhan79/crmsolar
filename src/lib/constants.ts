@@ -1,0 +1,118 @@
+import type {
+  AppRole,
+  ConnectionType,
+  Disco,
+  InstallationStage,
+  LeadStage,
+  NetMeteringStage,
+  RoofType,
+  TicketCategory,
+  TicketPriority,
+  TicketStatus,
+} from "./types";
+
+export const BRANCHES = [
+  { id: 1, code: "LHR", city: "Lahore", disco: "LESCO" },
+  { id: 2, code: "ISB", city: "Islamabad", disco: "IESCO" },
+  { id: 3, code: "GRW", city: "Gujranwala", disco: "GEPCO" },
+  { id: 4, code: "KHI", city: "Karachi", disco: "K-Electric" },
+] as const satisfies readonly { id: number; code: string; city: string; disco: Disco }[];
+
+export const branchName = (id: number | null | undefined) =>
+  BRANCHES.find((b) => b.id === id)?.city ?? "All branches";
+
+export const ROLE_LABELS: Record<AppRole, string> = {
+  super_admin: "Super Admin",
+  branch_manager: "Branch Manager",
+  sales_exec: "Sales Executive",
+  engineer: "Engineer",
+  net_metering_coord: "Net Metering Coordinator",
+  support_agent: "Support Agent",
+};
+
+export const LEAD_STAGES: { value: LeadStage; label: string }[] = [
+  { value: "new_inquiry", label: "New Inquiry" },
+  { value: "site_survey_scheduled", label: "Site Survey Scheduled" },
+  { value: "survey_completed", label: "Survey Completed" },
+  { value: "proposal_sent", label: "Proposal Sent" },
+  { value: "negotiation", label: "Negotiation" },
+  { value: "closed_won", label: "Closed-Won" },
+  { value: "lost", label: "Lost" },
+];
+export const leadStageLabel = (s: LeadStage) => LEAD_STAGES.find((x) => x.value === s)?.label ?? s;
+
+export const DISCOS: Disco[] = ["LESCO", "IESCO", "GEPCO", "K-Electric"];
+
+export const CONNECTION_TYPES: { value: ConnectionType; label: string }[] = [
+  { value: "residential", label: "Residential" },
+  { value: "commercial", label: "Commercial" },
+  { value: "industrial", label: "Industrial" },
+  { value: "agricultural", label: "Agricultural" },
+];
+
+export const ROOF_TYPES: { value: RoofType; label: string }[] = [
+  { value: "rcc_flat", label: "RCC Flat Roof" },
+  { value: "metal_sheet", label: "Metal Sheet / Shed" },
+  { value: "tile", label: "Tile / Sloped" },
+  { value: "ground_mount", label: "Ground Mount" },
+  { value: "carport", label: "Carport" },
+];
+
+export const INSTALLATION_STAGES: { value: InstallationStage; label: string }[] = [
+  { value: "material_procurement", label: "Material Procurement" },
+  { value: "structure_installation", label: "Structure Installation" },
+  { value: "panel_mounting", label: "Panel Mounting" },
+  { value: "electrical_wiring", label: "Electrical & DC/AC Wiring" },
+  { value: "inverter_commissioning", label: "Inverter Commissioning" },
+  { value: "handover", label: "Handover" },
+];
+
+export const NET_METERING_STAGES: { value: NetMeteringStage; label: string }[] = [
+  { value: "application_submitted", label: "Application Submitted" },
+  { value: "technical_feasibility", label: "Technical Feasibility" },
+  { value: "demand_notice_paid", label: "Demand Notice Paid" },
+  { value: "agreement_license", label: "Agreement & License" },
+  { value: "green_meter_installed", label: "Green Meter Installed" },
+];
+
+export const NM_BOTTLENECK_DAYS = 14;
+
+export const TICKET_CATEGORIES: { value: TicketCategory; label: string }[] = [
+  { value: "grid_over_voltage", label: "Grid Over-Voltage" },
+  { value: "inverter_error", label: "Inverter Error" },
+  { value: "zero_export", label: "Zero Export" },
+  { value: "wifi_offline", label: "Wi-Fi Offline" },
+  { value: "amc_cleaning", label: "AMC Cleaning" },
+];
+
+export const TICKET_PRIORITIES: { value: TicketPriority; label: string; slaHours: number }[] = [
+  { value: "critical", label: "Critical", slaHours: 8 },
+  { value: "high", label: "High", slaHours: 24 },
+  { value: "medium", label: "Medium", slaHours: 48 },
+  { value: "low", label: "Low", slaHours: 72 },
+];
+
+export const TICKET_STATUSES: { value: TicketStatus; label: string }[] = [
+  { value: "open", label: "Open" },
+  { value: "assigned", label: "Assigned" },
+  { value: "in_progress", label: "In Progress" },
+  { value: "resolved", label: "Resolved" },
+  { value: "closed", label: "Closed" },
+];
+
+export const OPEN_TICKET_STATUSES: TicketStatus[] = ["open", "assigned", "in_progress"];
+
+export const labelOf = <T extends string>(list: { value: T; label: string }[], v: T | null | undefined) =>
+  list.find((x) => x.value === v)?.label ?? (v ?? "—");
+
+/** Roles allowed to perform each kind of write (mirrors RLS; RLS is the source of truth). */
+export const CAN = {
+  editLeads: ["super_admin", "branch_manager", "sales_exec"] as AppRole[],
+  editSurveys: ["super_admin", "branch_manager", "sales_exec", "engineer"] as AppRole[],
+  signOffSurvey: ["super_admin", "branch_manager", "engineer"] as AppRole[],
+  editProposals: ["super_admin", "branch_manager", "sales_exec", "engineer"] as AppRole[],
+  editProjects: ["super_admin", "branch_manager", "engineer", "net_metering_coord"] as AppRole[],
+  editWarranty: ["super_admin", "branch_manager", "engineer"] as AppRole[],
+  createTickets: ["super_admin", "branch_manager", "support_agent", "engineer", "sales_exec"] as AppRole[],
+  editTickets: ["super_admin", "branch_manager", "support_agent", "engineer"] as AppRole[],
+};

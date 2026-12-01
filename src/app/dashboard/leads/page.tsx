@@ -1,0 +1,49 @@
+import type { Metadata } from "next";
+import { requireProfile, resolveBranchFilter } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { branchName, CAN } from "@/lib/constants";
+import type { Lead } from "@/lib/types";
+import { PageHeader } from "@/components/app/page-header";
+import { BranchFilter } from "@/components/app/branch-filter";
+import { LeadsBoard } from "./leads-board";
+import { NewLeadDialog } from "./new-lead-dialog";
+
+export const metadata: Metadata = { title: "Leads & Pipeline" };
+
+export default async function LeadsPage({ searchParams }: PageProps<"/dashboard/leads">) {
+  const profile = await requireProfile();
+  const sp = await searchParams;
+  const branchId = resolveBranchFilter(profile, sp.branch);
+  const supabase = await createClient();
+
+  let q = supabase.from("leads").select("*").order("stage_changed_at", { ascending: false });
+  if (branchId) q = q.eq("branch_id", branchId);
+  const [{ data: leads }, { data: people }] = await Promise.all([
+    q,
+    supabase.from("profiles").select("id, full_name"),
+  ]);
+
+  const names = Object.fromEntries((people ?? []).map((p) => [p.id, p.full_name]));
+  const canEdit = CAN.editLeads.includes(profile.role) || profile.role === "engineer";
+
+  return (
+    <>
+      <PageHeader
+        title="Lead & Sales Pipeline"
+        description={`${branchId ? branchName(branchId) : "All branches"} · drag cards between stages to update`}
+      >
+        {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
+        {CAN.editLeads.includes(profile.role) && (
+          <NewLeadDialog isSuperAdmin={profile.role === "super_admin"} defaultBranchId={branchId ?? profile.branch_id} />
+        )}
+      </PageHeader>
+      <LeadsBoard
+        initialLeads={(leads ?? []) as Lead[]}
+        names={names}
+        canEdit={canEdit}
+        canDelete={profile.role === "super_admin" || profile.role === "branch_manager"}
+        showBranch={!branchId}
+      />
+    </>
+  );
+}

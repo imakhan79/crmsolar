@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import { nowMs } from "@/lib/format";
+import { requireProfile, resolveBranchFilter } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { branchName, CAN } from "@/lib/constants";
+import type { Ticket } from "@/lib/types";
+import { PageHeader } from "@/components/app/page-header";
+import { BranchFilter } from "@/components/app/branch-filter";
+import { SupportDesk } from "./support-desk";
+import { NewTicketDialog } from "./new-ticket-dialog";
+
+export const metadata: Metadata = { title: "O&M Support Desk" };
+
+export default async function SupportPage({ searchParams }: PageProps<"/dashboard/support">) {
+  const profile = await requireProfile();
+  const sp = await searchParams;
+  const branchId = resolveBranchFilter(profile, sp.branch);
+  const supabase = await createClient();
+
+  const since = new Date(nowMs() - 30 * 86_400_000).toISOString();
+  let tq = supabase
+    .from("tickets")
+    .select("*")
+    .or(`status.in.(open,assigned,in_progress),resolved_at.gte.${since}`)
+    .order("sla_due_at", { ascending: true });
+  if (branchId) tq = tq.eq("branch_id", branchId);
+  let pq = supabase.from("projects").select("id, project_no, customer_name, branch_id").order("customer_name");
+  if (branchId) pq = pq.eq("branch_id", branchId);
+
+  const [{ data: tickets }, { data: projects }, { data: staff }] = await Promise.all([
+    tq,
+    pq,
+    supabase.from("profiles").select("id, full_name, role, branch_id").eq("is_active", true).in("role", ["engineer", "support_agent", "branch_manager"]),
+  ]);
+
+  const technicians = (staff ?? []).map((s) => ({ id: s.id, name: s.full_name, role: s.role, branch_id: s.branch_id }));
+
+  return (
+    <>
+      <PageHeader
+        title="O&M Support & SLA Desk"
+        description={`${branchId ? branchName(branchId) : "All branches"} · live tickets with SLA countdowns (critical 8h · high 24h · medium 48h · low 72h)`}
+      >
+        {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
+        {CAN.createTickets.includes(profile.role) && (
+          <NewTicketDialog
+            projects={(projects ?? []).map((p) => ({ id: p.id, label: `${p.customer_name} · ${p.project_no}`, branch_id: p.branch_id }))}
+            technicians={technicians}
+            isSuperAdmin={profile.role === "super_admin"}
+            defaultBranchId={branchId ?? profile.branch_id}
+          />
+        )}
+      </PageHeader>
+      <SupportDesk
+        tickets={(tickets ?? []) as Ticket[]}
+        technicians={technicians}
+        canEdit={CAN.editTickets.includes(profile.role)}
+        showBranch={!branchId}
+        currentUserId={profile.id}
+      />
+    </>
+  );
+}

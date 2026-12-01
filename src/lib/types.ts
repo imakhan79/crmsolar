@@ -1,0 +1,205 @@
+export type AppRole =
+  | "super_admin"
+  | "branch_manager"
+  | "sales_exec"
+  | "engineer"
+  | "net_metering_coord"
+  | "support_agent";
+
+export type LeadStage =
+  | "new_inquiry"
+  | "site_survey_scheduled"
+  | "survey_completed"
+  | "proposal_sent"
+  | "negotiation"
+  | "closed_won"
+  | "lost";
+
+export type Disco = "LESCO" | "IESCO" | "GEPCO" | "K-Electric";
+export type ConnectionType = "residential" | "commercial" | "industrial" | "agricultural";
+export type RoofType = "rcc_flat" | "metal_sheet" | "tile" | "ground_mount" | "carport";
+export type SurveyStatus = "scheduled" | "completed" | "cancelled";
+export type EquipmentType = "panel" | "inverter" | "battery";
+export type ProposalStatus = "draft" | "sent" | "accepted" | "rejected";
+export type InstallationStage =
+  | "material_procurement"
+  | "structure_installation"
+  | "panel_mounting"
+  | "electrical_wiring"
+  | "inverter_commissioning"
+  | "handover";
+export type NetMeteringStage =
+  | "application_submitted"
+  | "technical_feasibility"
+  | "demand_notice_paid"
+  | "agreement_license"
+  | "green_meter_installed";
+export type TicketCategory = "grid_over_voltage" | "inverter_error" | "zero_export" | "wifi_offline" | "amc_cleaning";
+export type TicketPriority = "low" | "medium" | "high" | "critical";
+export type TicketStatus = "open" | "assigned" | "in_progress" | "resolved" | "closed";
+
+export interface Branch {
+  id: number;
+  code: string;
+  name: string;
+  city: string;
+  disco: Disco;
+  address: string | null;
+  phone: string | null;
+}
+
+export interface Profile {
+  id: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  role: AppRole;
+  branch_id: number | null;
+  is_active: boolean;
+}
+
+export interface Lead {
+  id: string;
+  branch_id: number;
+  customer_name: string;
+  phone: string;
+  email: string | null;
+  address: string | null;
+  city: string | null;
+  disco: Disco;
+  utility_ref: string | null;
+  connection_type: ConnectionType;
+  sanctioned_load_kw: number | null;
+  monthly_bill_pkr: number | null;
+  estimated_value_pkr: number;
+  stage: LeadStage;
+  stage_changed_at: string;
+  source: string | null;
+  lost_reason: string | null;
+  notes: string | null;
+  assigned_to: string | null;
+  created_at: string;
+}
+
+export interface SiteSurvey {
+  id: string;
+  lead_id: string;
+  branch_id: number;
+  status: SurveyStatus;
+  scheduled_at: string | null;
+  surveyor_id: string | null;
+  roof_type: RoofType | null;
+  shadow_free_sqft: number | null;
+  azimuth_deg: number | null;
+  tilt_deg: number | null;
+  dc_cable_run_m: number | null;
+  earthing_feasible: boolean | null;
+  earthing_notes: string | null;
+  structure_notes: string | null;
+  roof_photo_paths: string[];
+  sld_path: string | null;
+  engineering_signoff: boolean;
+  signed_off_by: string | null;
+  signed_off_at: string | null;
+}
+
+export interface Equipment {
+  id: string;
+  type: EquipmentType;
+  brand: string;
+  model: string;
+  rated_w: number | null;
+  capacity_kw: number | null;
+  capacity_kwh: number | null;
+  is_hybrid: boolean;
+  unit_price_pkr: number;
+  warranty_years: number;
+  tier: string | null;
+  is_active: boolean;
+}
+
+export interface Proposal {
+  id: string;
+  proposal_no: string;
+  lead_id: string;
+  branch_id: number;
+  status: ProposalStatus;
+  tariff_pkr_per_kwh: number;
+  monthly_units_kwh: number;
+  system_kw: number;
+  panel_id: string | null;
+  panel_qty: number;
+  inverter_id: string | null;
+  inverter_qty: number;
+  battery_id: string | null;
+  battery_qty: number;
+  structure_cost_pkr: number;
+  bos_cost_pkr: number;
+  installation_cost_pkr: number;
+  net_metering_cost_pkr: number;
+  discount_pkr: number;
+  subtotal_pkr: number;
+  total_pkr: number;
+  annual_generation_kwh: number;
+  annual_savings_pkr: number;
+  payback_years: number;
+  roi_25y_pct: number;
+  valid_until: string;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface Project {
+  id: string;
+  project_no: string;
+  lead_id: string | null;
+  proposal_id: string | null;
+  branch_id: number;
+  customer_name: string;
+  phone: string | null;
+  site_address: string | null;
+  disco: Disco;
+  utility_ref: string | null;
+  system_kw: number;
+  installation_stage: InstallationStage;
+  install_stage_entered_at: string;
+  net_metering_stage: NetMeteringStage | null;
+  nm_stage_entered_at: string | null;
+  engineer_id: string | null;
+  coordinator_id: string | null;
+  start_date: string;
+  commissioned_at: string | null;
+  created_at: string;
+}
+
+export interface EquipmentUnit {
+  id: string;
+  project_id: string;
+  branch_id: number;
+  equipment_id: string;
+  serial_no: string;
+  batch_no: string | null;
+  installed_on: string;
+  warranty_expires_on: string;
+  notes: string | null;
+}
+
+export interface Ticket {
+  id: string;
+  ticket_no: string;
+  branch_id: number;
+  project_id: string | null;
+  customer_name: string;
+  phone: string | null;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  description: string | null;
+  assigned_to: string | null;
+  sla_due_at: string;
+  resolved_at: string | null;
+  resolution_notes: string | null;
+  created_at: string;
+}
+
+export type ActionResult = { ok: true; message?: string; id?: string } | { ok: false; error: string };

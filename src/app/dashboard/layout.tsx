@@ -1,0 +1,82 @@
+import { Suspense } from "react";
+import { Loader2, LogOut } from "lucide-react";
+import { requireProfile } from "@/lib/auth";
+import { signOut } from "@/lib/actions/auth";
+import { branchName, ROLE_LABELS } from "@/lib/constants";
+import { Logo } from "@/components/app/logo";
+import { SidebarNav } from "@/components/app/sidebar-nav";
+import { MobileNav } from "@/components/app/mobile-nav";
+import { Button } from "@/components/ui/button";
+
+export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+  return (
+    <Suspense fallback={<ShellFallback />}>
+      <DashboardShell>{children}</DashboardShell>
+    </Suspense>
+  );
+}
+
+function ShellFallback() {
+  return (
+    <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
+      <Loader2 className="mr-2 size-4 animate-spin" /> Loading AE Power CRM…
+    </div>
+  );
+}
+
+function PageFallback() {
+  return (
+    <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
+      <Loader2 className="size-4 animate-spin" /> Loading…
+    </div>
+  );
+}
+
+async function DashboardShell({ children }: { children: React.ReactNode }) {
+  const profile = await requireProfile();
+  const isSuperAdmin = profile.role === "super_admin";
+  const initials = profile.full_name
+    .split(" ")
+    .filter((w) => /^[A-Za-z]/.test(w) && !w.endsWith("."))
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+
+  return (
+    <div className="flex min-h-screen">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 bg-sidebar p-4 lg:flex print:hidden">
+        <Logo invert className="px-2" />
+        <SidebarNav isSuperAdmin={isSuperAdmin} />
+        <div className="mt-auto rounded-lg bg-sidebar-accent/60 p-3 text-xs text-sidebar-foreground/70">
+          <div className="font-medium text-sidebar-foreground">{isSuperAdmin ? "All branches" : `${branchName(profile.branch_id)} branch`}</div>
+          Signed in as {ROLE_LABELS[profile.role]}
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur print:hidden">
+          <MobileNav isSuperAdmin={isSuperAdmin} />
+          <div className="ml-auto flex items-center gap-3">
+            <div className="hidden text-right sm:block">
+              <div className="text-sm font-medium leading-tight">{profile.full_name}</div>
+              <div className="text-xs text-muted-foreground">
+                {ROLE_LABELS[profile.role]} · {isSuperAdmin ? "HQ" : branchName(profile.branch_id)}
+              </div>
+            </div>
+            <div className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+              {initials || "AE"}
+            </div>
+            <form action={signOut}>
+              <Button variant="ghost" size="icon" type="submit" aria-label="Sign out" title="Sign out">
+                <LogOut />
+              </Button>
+            </form>
+          </div>
+        </header>
+        <main className="flex-1 space-y-6 p-4 md:p-6 print:p-0">
+          <Suspense fallback={<PageFallback />}>{children}</Suspense>
+        </main>
+      </div>
+    </div>
+  );
+}

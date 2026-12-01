@@ -1,0 +1,92 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { requireProfile, resolveBranchFilter } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { branchName, CAN } from "@/lib/constants";
+import { formatDate, formatNumber, formatPKR } from "@/lib/format";
+import { PageHeader } from "@/components/app/page-header";
+import { BranchFilter } from "@/components/app/branch-filter";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ProposalStatusBadge } from "./status-badge";
+
+export const metadata: Metadata = { title: "Proposals & BOQ" };
+
+export default async function ProposalsPage({ searchParams }: PageProps<"/dashboard/proposals">) {
+  const profile = await requireProfile();
+  const sp = await searchParams;
+  const branchId = resolveBranchFilter(profile, sp.branch);
+  const supabase = await createClient();
+
+  let q = supabase
+    .from("proposals")
+    .select("id, proposal_no, status, system_kw, total_pkr, payback_years, annual_savings_pkr, created_at, branch_id, lead:leads(customer_name, disco)")
+    .order("created_at", { ascending: false });
+  if (branchId) q = q.eq("branch_id", branchId);
+  const { data: proposals } = await q;
+
+  return (
+    <>
+      <PageHeader
+        title="Smart Sizing & BOQ Proposals"
+        description={`${branchId ? branchName(branchId) : "All branches"} · bill-based sizing, Tier-1 equipment, ROI and print-ready quotations`}
+      >
+        {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
+        {CAN.editProposals.includes(profile.role) && (
+          <Link href="/dashboard/proposals/new" className={buttonVariants()}>
+            <Plus /> New proposal
+          </Link>
+        )}
+      </PageHeader>
+      <Card className="overflow-x-auto p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Quotation #</TableHead>
+              <TableHead>Customer</TableHead>
+              {!branchId && <TableHead>Branch</TableHead>}
+              <TableHead className="text-right">System</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+              <TableHead className="text-right">Annual savings</TableHead>
+              <TableHead className="text-right">Payback</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Date</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {(proposals ?? []).length === 0 && (
+              <TableRow>
+                <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">No proposals yet.</TableCell>
+              </TableRow>
+            )}
+            {(proposals ?? []).map((p) => {
+              const lead = p.lead as unknown as { customer_name: string; disco: string } | null;
+              return (
+                <TableRow key={p.id}>
+                  <TableCell>
+                    <Link href={`/dashboard/proposals/${p.id}`} className="font-mono text-xs font-medium text-primary hover:underline">
+                      {p.proposal_no}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <div className="font-medium">{lead?.customer_name}</div>
+                    <div className="text-xs text-muted-foreground">{lead?.disco}</div>
+                  </TableCell>
+                  {!branchId && <TableCell>{branchName(p.branch_id)}</TableCell>}
+                  <TableCell className="text-right tabular-nums">{formatNumber(p.system_kw, 2)} kWp</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPKR(p.total_pkr)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPKR(p.annual_savings_pkr)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatNumber(p.payback_years, 1)} yrs</TableCell>
+                  <TableCell><ProposalStatusBadge status={p.status} /></TableCell>
+                  <TableCell className="text-sm">{formatDate(p.created_at)}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </Card>
+    </>
+  );
+}
