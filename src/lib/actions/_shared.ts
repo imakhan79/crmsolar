@@ -50,3 +50,18 @@ export function dbError(error: { message: string; code?: string } | null): Actio
   if (error.code === "23514") return { ok: false, error: "A value failed validation (check numbers and the 14-digit reference)." };
   return { ok: false, error: error.message };
 }
+
+/** Validates a `YYYY-MM-DD` date input; returns null when missing or malformed. */
+export function isoDate(v: FormDataEntryValue | null): string | null {
+  const s = str(v);
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  return Number.isNaN(new Date(`${s}T00:00:00Z`).getTime()) ? null : s;
+}
+
+/** Validates a `datetime-local` input (PKT) and returns an ISO timestamp, or null. */
+export function pktDateTime(v: FormDataEntryValue | null): string | null {
+  const s = str(v);
+  if (!s || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(s)) return null;
+  const d = new Date(`${s.length === 16 ? `${s}:00` : s}+05:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}

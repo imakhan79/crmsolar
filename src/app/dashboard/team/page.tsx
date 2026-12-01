@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { TeamTable } from "./team-table";
+import { AddStaffDialog } from "./add-staff-dialog";
 
 export const metadata: Metadata = { title: "Team & Roles" };
 
@@ -22,8 +23,10 @@ export default async function TeamPage() {
     <>
       <PageHeader
         title="Team & Roles"
-        description="Assign roles and branches. Staff accounts are created in Supabase Auth (Dashboard → Authentication → Add user); a profile is created automatically."
-      />
+        description="Add staff logins, assign roles and branches, or deactivate leavers."
+      >
+        <AddStaffDialog />
+      </PageHeader>
       <TeamTable members={(data ?? []) as Profile[]} currentUserId={profile.id} />
     </>
   );

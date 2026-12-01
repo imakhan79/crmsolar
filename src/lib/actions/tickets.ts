@@ -85,7 +85,13 @@ export async function updateTicket(
   if (patch.status && !TICKET_STATUSES.some((s) => s.value === patch.status)) return { ok: false, error: "Invalid status" };
   if (patch.priority && !TICKET_PRIORITIES.some((p) => p.value === patch.priority)) return { ok: false, error: "Invalid priority" };
 
-  const { data, error } = await supabase.from("tickets").update(patch).eq("id", id).select("id");
+  // Only these three fields are client-editable; SLA and timestamps are derived in the DB.
+  const clean: { status?: TicketStatus; priority?: TicketPriority; resolution_notes?: string | null } = {};
+  if (patch.status) clean.status = patch.status;
+  if (patch.priority) clean.priority = patch.priority;
+  if (typeof patch.resolution_notes === "string") clean.resolution_notes = patch.resolution_notes.trim() || null;
+  if (!Object.keys(clean).length) return { ok: false, error: "Nothing to update" };
+  const { data, error } = await supabase.from("tickets").update(clean).eq("id", id).select("id");
   if (error) return dbError(error);
   if (!data?.length) return { ok: false, error: "Ticket not editable." };
   revalidate();

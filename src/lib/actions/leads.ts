@@ -1,13 +1,63 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { CAN, DISCOS, LEAD_STAGES } from "@/lib/constants";
+import { CAN, CONNECTION_TYPES, DISCOS, LEAD_STAGES } from "@/lib/constants";
 import type { ActionResult, ConnectionType, Disco, LeadStage } from "@/lib/types";
 import { branchFor, dbError, deny, getActor, num, str } from "./_shared";
 
 function revalidate() {
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/leads");
+}
+
+type LeadFields = {
+  customer_name: string;
+  phone: string;
+  email: string | null;
+  address: string | null;
+  city: string | null;
+  disco: Disco;
+  utility_ref: string | null;
+  connection_type: ConnectionType;
+  sanctioned_load_kw: number | null;
+  monthly_bill_pkr: number | null;
+  source: string | null;
+  notes: string | null;
+};
+
+/** Shared validation for create + edit. */
+function readLeadFields(formData: FormData): { fields: LeadFields } | { error: string } {
+  const customer_name = str(formData.get("customer_name"));
+  const phone = str(formData.get("phone"));
+  const disco = str(formData.get("disco")) as Disco | null;
+  const connection_type = (str(formData.get("connection_type")) ?? "residential") as ConnectionType;
+  if (!customer_name || !phone) return { error: "Customer name and phone are required." };
+  if (!disco || !DISCOS.includes(disco)) return { error: "Select a DISCO." };
+  if (!CONNECTION_TYPES.some((c) => c.value === connection_type)) return { error: "Invalid connection type." };
+
+  const utility_ref = str(formData.get("utility_ref"))?.replace(/\D/g, "") || null;
+  if (utility_ref && utility_ref.length !== 14) return { error: "Utility bill reference must be exactly 14 digits." };
+
+  const monthly_bill_pkr = num(formData.get("monthly_bill_pkr"));
+  const sanctioned_load_kw = num(formData.get("sanctioned_load_kw"));
+  if ((monthly_bill_pkr ?? 0) < 0 || (sanctioned_load_kw ?? 0) < 0) return { error: "Amounts cannot be negative." };
+
+  return {
+    fields: {
+      customer_name,
+      phone,
+      email: str(formData.get("email")),
+      address: str(formData.get("address")),
+      city: str(formData.get("city")),
+      disco,
+      utility_ref,
+      connection_type,
+      sanctioned_load_kw,
+      monthly_bill_pkr,
+      source: str(formData.get("source")),
+      notes: str(formData.get("notes")),
+    },
+  };
 }
 
 export async function createLead(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -17,40 +67,16 @@ export async function createLead(_prev: ActionResult | null, formData: FormData)
 
   const branch_id = branchFor(profile!, formData.get("branch_id"));
   if (!branch_id) return { ok: false, error: "Select a branch." };
+  const parsed = readLeadFields(formData);
+  if ("error" in parsed) return { ok: false, error: parsed.error };
+  const { fields } = parsed;
 
-  const customer_name = str(formData.get("customer_name"));
-  const phone = str(formData.get("phone"));
-  const disco = str(formData.get("disco")) as Disco | null;
-  if (!customer_name || !phone) return { ok: false, error: "Customer name and phone are required." };
-  if (!disco || !DISCOS.includes(disco)) return { ok: false, error: "Select a DISCO." };
-
-  const utility_ref = str(formData.get("utility_ref"))?.replace(/\D/g, "") ?? null;
-  if (utility_ref && utility_ref.length !== 14)
-    return { ok: false, error: "Utility bill reference must be exactly 14 digits." };
-
-  const monthly_bill_pkr = num(formData.get("monthly_bill_pkr"));
-  // Rough opportunity value: ~PKR 33/month-bill-rupee ≈ system cost recovered in ~3 years
-  const estimated_value_pkr = num(formData.get("estimated_value_pkr")) ?? Math.round((monthly_bill_pkr ?? 0) * 32);
+  // Rough opportunity value until a proposal is priced: ~32 months of the current bill.
+  const estimated_value_pkr = num(formData.get("estimated_value_pkr")) ?? Math.round((fields.monthly_bill_pkr ?? 0) * 32);
 
   const { data, error } = await supabase
     .from("leads")
-    .insert({
-      branch_id,
-      customer_name,
-      phone,
-      email: str(formData.get("email")),
-      address: str(formData.get("address")),
-      city: str(formData.get("city")),
-      disco,
-      utility_ref,
-      connection_type: (str(formData.get("connection_type")) ?? "residential") as ConnectionType,
-      sanctioned_load_kw: num(formData.get("sanctioned_load_kw")),
-      monthly_bill_pkr,
-      estimated_value_pkr,
-      source: str(formData.get("source")),
-      notes: str(formData.get("notes")),
-      assigned_to: profile!.id,
-    })
+    .insert({ ...fields, branch_id, estimated_value_pkr, assigned_to: profile!.id })
     .select("id")
     .single();
 
@@ -64,10 +90,14 @@ export async function updateLeadStage(id: string, stage: LeadStage, lostReason?:
   const denied = deny(profile, [...CAN.editLeads, "engineer"]);
   if (denied) return denied;
   if (!LEAD_STAGES.some((s) => s.value === stage)) return { ok: false, error: "Invalid stage" };
+  if (stage === "closed_won")
+    return { ok: false, error: "A lead is won by accepting its proposal (Proposals → open → Accept)." };
+  const reason = lostReason?.trim();
+  if (stage === "lost" && !reason) return { ok: false, error: "Give a reason for losing this lead." };
 
   const { data, error } = await supabase
     .from("leads")
-    .update({ stage, lost_reason: stage === "lost" ? (lostReason ?? null) : null })
+    .update({ stage, lost_reason: stage === "lost" ? reason : null })
     .eq("id", id)
     .select("id");
   if (error) return dbError(error);
@@ -83,25 +113,19 @@ export async function updateLead(_prev: ActionResult | null, formData: FormData)
 
   const id = str(formData.get("id"));
   if (!id) return { ok: false, error: "Missing lead id" };
-  const utility_ref = str(formData.get("utility_ref"))?.replace(/\D/g, "") ?? null;
-  if (utility_ref && utility_ref.length !== 14)
-    return { ok: false, error: "Utility bill reference must be exactly 14 digits." };
+  const parsed = readLeadFields(formData);
+  if ("error" in parsed) return { ok: false, error: parsed.error };
 
-  const { error } = await supabase
+  const estimated_value_pkr = num(formData.get("estimated_value_pkr"));
+  if (estimated_value_pkr != null && estimated_value_pkr < 0) return { ok: false, error: "Amounts cannot be negative." };
+
+  const { data, error } = await supabase
     .from("leads")
-    .update({
-      customer_name: str(formData.get("customer_name")) ?? undefined,
-      phone: str(formData.get("phone")) ?? undefined,
-      email: str(formData.get("email")),
-      address: str(formData.get("address")),
-      disco: (str(formData.get("disco")) as Disco) ?? undefined,
-      utility_ref,
-      monthly_bill_pkr: num(formData.get("monthly_bill_pkr")),
-      estimated_value_pkr: num(formData.get("estimated_value_pkr")) ?? undefined,
-      notes: str(formData.get("notes")),
-    })
-    .eq("id", id);
+    .update({ ...parsed.fields, ...(estimated_value_pkr != null ? { estimated_value_pkr } : {}) })
+    .eq("id", id)
+    .select("id");
   if (error) return dbError(error);
+  if (!data?.length) return { ok: false, error: "Lead not found or not editable." };
   revalidate();
   return { ok: true, message: "Lead updated" };
 }

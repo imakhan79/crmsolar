@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { CAN, ROOF_TYPES } from "@/lib/constants";
 import type { ActionResult, RoofType } from "@/lib/types";
-import { dbError, deny, getActor, num, str } from "./_shared";
+import { dbError, deny, getActor, num, pktDateTime, str } from "./_shared";
 
 function revalidate() {
   revalidatePath("/dashboard/surveys");
@@ -17,8 +17,8 @@ export async function scheduleSurvey(_prev: ActionResult | null, formData: FormD
   if (denied) return denied;
 
   const lead_id = str(formData.get("lead_id"));
-  const scheduled = str(formData.get("scheduled_at"));
-  if (!lead_id || !scheduled) return { ok: false, error: "Select a lead and a date/time." };
+  const scheduled = pktDateTime(formData.get("scheduled_at"));
+  if (!lead_id || !scheduled) return { ok: false, error: "Select a lead and a valid date/time." };
 
   const { data: lead, error: leadErr } = await supabase.from("leads").select("id, branch_id, stage").eq("id", lead_id).single();
   if (leadErr || !lead) return { ok: false, error: "Lead not found." };
@@ -28,7 +28,7 @@ export async function scheduleSurvey(_prev: ActionResult | null, formData: FormD
     .insert({
       lead_id,
       branch_id: lead.branch_id,
-      scheduled_at: new Date(`${scheduled}:00+05:00`).toISOString(),
+      scheduled_at: scheduled,
       surveyor_id: str(formData.get("surveyor_id")),
     })
     .select("id")

@@ -37,7 +37,13 @@ export async function createProposal(input: ProposalInput): Promise<ActionResult
   const battery = input.batteryId ? byId.get(input.batteryId) : undefined;
   if (panel?.type !== "panel" || inverter?.type !== "inverter") return { ok: false, error: "Select a valid panel and inverter." };
   if (input.batteryId && battery?.type !== "battery") return { ok: false, error: "Invalid battery." };
-  if (input.discountPkr < 0) return { ok: false, error: "Discount cannot be negative." };
+  const finite = (n: unknown) => typeof n === "number" && Number.isFinite(n);
+  if (!finite(input.monthlyBillPkr) || input.monthlyBillPkr <= 0) return { ok: false, error: "Enter the customer's monthly bill." };
+  if (!finite(input.tariffPkrPerKwh) || input.tariffPkrPerKwh <= 0 || input.tariffPkrPerKwh > 200)
+    return { ok: false, error: "Tariff must be between 0 and 200 PKR/kWh." };
+  if (!finite(input.discountPkr) || input.discountPkr < 0) return { ok: false, error: "Discount cannot be negative." };
+  const batteryQty = battery && finite(input.batteryQty) ? Math.max(0, Math.floor(input.batteryQty)) : 0;
+  const inverterQty = finite(input.inverterQty) && input.inverterQty! > 0 ? Math.floor(input.inverterQty!) : undefined;
 
   // Server is the source of truth for all pricing.
   const r = calculateSizing({
@@ -46,14 +52,16 @@ export async function createProposal(input: ProposalInput): Promise<ActionResult
     targetKw: input.targetKw,
     panel,
     inverter,
-    inverterQty: input.inverterQty,
+    inverterQty,
     battery: battery ?? null,
-    batteryQty: battery ? Math.max(0, Math.floor(input.batteryQty)) : 0,
+    batteryQty,
     includeNetMetering: input.includeNetMetering,
     discountPkr: input.discountPkr,
   });
   if (r.systemKw <= 0 || r.total <= 0) return { ok: false, error: "Enter a monthly bill to size the system." };
-  if (input.discountPkr > r.subtotal * 0.25) return { ok: false, error: "Discount above 25% needs management approval." };
+  // Branch managers and super admins are the approval for deeper discounts (enforced in the DB too).
+  if (input.discountPkr > r.subtotal * 0.25 && !["super_admin", "branch_manager"].includes(profile!.role))
+    return { ok: false, error: "Discount above 25% needs a branch manager or super admin." };
 
   const { data, error } = await supabase
     .from("proposals")
@@ -69,7 +77,7 @@ export async function createProposal(input: ProposalInput): Promise<ActionResult
       inverter_id: inverter.id,
       inverter_qty: r.inverterQty,
       battery_id: battery?.id ?? null,
-      battery_qty: battery ? input.batteryQty : 0,
+      battery_qty: batteryQty,
       structure_cost_pkr: r.structureCost,
       bos_cost_pkr: r.bosCost,
       installation_cost_pkr: r.installationCost,
@@ -83,11 +91,11 @@ export async function createProposal(input: ProposalInput): Promise<ActionResult
       roi_25y_pct: r.roi25yPct,
       notes: input.notes?.trim() || null,
     })
-    .select("id")
+    .select("id, total_pkr")
     .single();
   if (error) return dbError(error);
 
-  const leadUpdate: Record<string, unknown> = { estimated_value_pkr: r.total, monthly_bill_pkr: input.monthlyBillPkr };
+  const leadUpdate: Record<string, unknown> = { estimated_value_pkr: Number(data.total_pkr), monthly_bill_pkr: input.monthlyBillPkr };
   if (["new_inquiry", "site_survey_scheduled", "survey_completed"].includes(lead.stage)) leadUpdate.stage = "proposal_sent";
   await supabase.from("leads").update(leadUpdate).eq("id", lead.id);
 
@@ -97,51 +105,20 @@ export async function createProposal(input: ProposalInput): Promise<ActionResult
   return { ok: true, id: data.id, message: "Proposal created" };
 }
 
-/** Accepting a proposal wins the lead and opens an installation project. */
+const STATUSES: ProposalStatus[] = ["draft", "sent", "accepted", "rejected"];
+
+/** Accepting a proposal wins the lead and opens an installation project (done atomically by a DB trigger). */
 export async function updateProposalStatus(id: string, status: ProposalStatus): Promise<ActionResult> {
   const { supabase, profile } = await getActor();
   const denied = deny(profile, CAN.editProposals);
   if (denied) return denied;
+  if (!STATUSES.includes(status)) return { ok: false, error: "Invalid status" };
 
-  const { data: p, error } = await supabase
-    .from("proposals")
-    .update({ status })
-    .eq("id", id)
-    .select("id, lead_id, branch_id, system_kw")
-    .single();
+  const { data, error } = await supabase.from("proposals").update({ status }).eq("id", id).select("id");
   if (error) return dbError(error);
+  if (!data?.length) return { ok: false, error: "Proposal not found or not editable." };
 
-  if (status === "accepted") {
-    const { data: lead } = await supabase
-      .from("leads")
-      .select("id, customer_name, phone, address, disco, utility_ref")
-      .eq("id", p.lead_id)
-      .single();
-    await supabase.from("leads").update({ stage: "closed_won" }).eq("id", p.lead_id);
-
-    const { data: existing } = await supabase.from("projects").select("id").eq("proposal_id", p.id).maybeSingle();
-    if (lead && !existing) {
-      const { error: projErr } = await supabase.from("projects").insert({
-        lead_id: lead.id,
-        proposal_id: p.id,
-        branch_id: p.branch_id,
-        customer_name: lead.customer_name,
-        phone: lead.phone,
-        site_address: lead.address,
-        disco: lead.disco,
-        utility_ref: lead.utility_ref,
-        system_kw: p.system_kw,
-      });
-      if (projErr) {
-        const e = dbError(projErr);
-        return { ok: false, error: `Proposal accepted, but project creation failed: ${e.ok ? "" : e.error}` };
-      }
-    }
-    revalidatePath("/dashboard/projects");
-  } else if (status === "rejected") {
-    await supabase.from("leads").update({ stage: "negotiation" }).eq("id", p.lead_id).eq("stage", "proposal_sent");
-  }
-
+  revalidatePath("/dashboard/projects");
   revalidatePath("/dashboard/proposals");
   revalidatePath(`/dashboard/proposals/${id}`);
   revalidatePath("/dashboard/leads");

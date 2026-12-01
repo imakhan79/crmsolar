@@ -43,8 +43,14 @@ export async function assignProjectTeam(
   const { supabase, profile } = await getActor();
   const denied = deny(profile, CAN.editProjects);
   if (denied) return denied;
-  const { error } = await supabase.from("projects").update(team).eq("id", id);
+  // Only the two team columns are writable here, whatever the caller sends.
+  const patch: { engineer_id?: string | null; coordinator_id?: string | null } = {};
+  if ("engineer_id" in team) patch.engineer_id = team.engineer_id || null;
+  if ("coordinator_id" in team) patch.coordinator_id = team.coordinator_id || null;
+  if (!Object.keys(patch).length) return { ok: false, error: "Nothing to update" };
+  const { data, error } = await supabase.from("projects").update(patch).eq("id", id).select("id");
   if (error) return dbError(error);
+  if (!data?.length) return { ok: false, error: "Project not editable." };
   revalidate();
   return { ok: true, message: "Team updated" };
 }

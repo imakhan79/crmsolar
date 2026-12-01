@@ -30,7 +30,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/dashboard/
     <>
       <PageHeader
         title="Lead & Sales Pipeline"
-        description={`${branchId ? branchName(branchId) : "All branches"} · drag cards between stages to update`}
+        description={`${branchId ? branchName(branchId) : "All branches"} · drag cards between stages · proposals win leads`}
       >
         {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
         {CAN.editLeads.includes(profile.role) && (
@@ -41,6 +41,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/dashboard/
         initialLeads={(leads ?? []) as Lead[]}
         names={names}
         canEdit={canEdit}
+        canEditDetails={CAN.editLeads.includes(profile.role)}
         canDelete={profile.role === "super_admin" || profile.role === "branch_manager"}
         showBranch={!branchId}
       />

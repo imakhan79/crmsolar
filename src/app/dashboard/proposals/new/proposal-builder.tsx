@@ -211,7 +211,8 @@ export function ProposalBuilder({
               <label htmlFor="nm" className="text-sm">Include DISCO net metering (green meter)</label>
             </div>
             <Field label="Discount (PKR)" htmlFor="discount">
-              <Input id="discount" type="number" min={0} step={1000} value={discount} onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))} />
+              <Input id="discount" type="number" min={0} step={1000} value={discount} onChange={(e) => setDiscount(Math.max(0, Number(e.target.value) || 0))} />
+              <p className="text-xs text-muted-foreground">Up to 25% of subtotal; branch managers can approve more.</p>
             </Field>
             <Field label="Notes on quotation" htmlFor="notes" className="sm:col-span-2">
               <Textarea id="notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Elevated structure 7 ft, 1-year free AMC" />

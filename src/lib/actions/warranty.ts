@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { CAN } from "@/lib/constants";
 import type { ActionResult } from "@/lib/types";
-import { dbError, deny, getActor, str } from "./_shared";
+import { dbError, deny, getActor, isoDate, str } from "./_shared";
 
 /** Register one or more serials (newline/comma separated) against a project. */
 export async function registerEquipment(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -13,7 +13,9 @@ export async function registerEquipment(_prev: ActionResult | null, formData: Fo
 
   const project_id = str(formData.get("project_id"));
   const equipment_id = str(formData.get("equipment_id"));
-  const installed_on = str(formData.get("installed_on")) ?? new Date().toISOString().slice(0, 10);
+  const rawInstalled = str(formData.get("installed_on"));
+  const installed_on = rawInstalled ? isoDate(rawInstalled) : new Date().toISOString().slice(0, 10);
+  if (!installed_on) return { ok: false, error: "Enter a valid installation date." };
   const serials = (str(formData.get("serials")) ?? "")
     .split(/[\s,;]+/)
     .map((s) => s.trim().toUpperCase())
@@ -28,8 +30,8 @@ export async function registerEquipment(_prev: ActionResult | null, formData: Fo
   ]);
   if (!project || !equipment) return { ok: false, error: "Project or equipment not found." };
 
-  const expires = new Date(installed_on);
-  expires.setFullYear(expires.getFullYear() + equipment.warranty_years);
+  const expires = new Date(`${installed_on}T00:00:00Z`);
+  expires.setUTCFullYear(expires.getUTCFullYear() + equipment.warranty_years);
 
   const { error } = await supabase.from("equipment_units").insert(
     serials.map((serial_no) => ({

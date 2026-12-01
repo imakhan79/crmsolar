@@ -8,6 +8,7 @@ import {
   Gauge,
   Headset,
   KanbanSquare,
+  Package,
   ShieldCheck,
   Users,
   Wrench,
@@ -26,7 +27,13 @@ const NAV = [
 
 export function SidebarNav({ isSuperAdmin, onNavigate }: { isSuperAdmin: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const items = isSuperAdmin ? [...NAV, { href: "/dashboard/team", label: "Team & Roles", icon: Users }] : NAV;
+  const items = isSuperAdmin
+    ? [
+        ...NAV,
+        { href: "/dashboard/catalog", label: "Equipment Catalog", icon: Package },
+        { href: "/dashboard/team", label: "Team & Roles", icon: Users },
+      ]
+    : NAV;
   return (
     <nav className="flex flex-col gap-0.5">
       {items.map(({ href, label, icon: Icon }) => {

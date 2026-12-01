@@ -12,7 +12,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
-import { LayoutGrid, List, Phone, Search, Trash2 } from "lucide-react";
+import { LayoutGrid, List, Pencil, Phone, Search, Trash2 } from "lucide-react";
 import { deleteLead, updateLeadStage } from "@/lib/actions/leads";
 import { branchName, LEAD_STAGES, leadStageLabel } from "@/lib/constants";
 import { daysSince, formatPKR, formatPKRCompact } from "@/lib/format";
@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { EditLeadDialog, LostReasonDialog } from "./lead-dialogs";
 
 const STAGE_ACCENT: Record<LeadStage, string> = {
   new_inquiry: "border-t-sky-500",
@@ -40,12 +41,14 @@ export function LeadsBoard({
   initialLeads,
   names,
   canEdit,
+  canEditDetails,
   canDelete,
   showBranch,
 }: {
   initialLeads: Lead[];
   names: Record<string, string>;
   canEdit: boolean;
+  canEditDetails: boolean;
   canDelete: boolean;
   showBranch: boolean;
 }) {
@@ -54,6 +57,8 @@ export function LeadsBoard({
   const [view, setView] = useState<"board" | "list">("board");
   const [query, setQuery] = useState("");
   const [, startTransition] = useTransition();
+  const [editing, setEditing] = useState<Lead | null>(null);
+  const [losing, setLosing] = useState<Lead | null>(null);
 
   useRealtimeRefresh("leads", () => setOverrides({}));
 
@@ -74,6 +79,14 @@ export function LeadsBoard({
   function move(id: string, stage: LeadStage) {
     const current = leads.find((l) => l.id === id);
     if (!current || current.stage === stage) return;
+    if (stage === "closed_won") {
+      toastResult({ ok: false, error: "Leads are won by accepting a proposal. Open the proposal and click Accept." });
+      return;
+    }
+    if (stage === "lost") {
+      setLosing(current);
+      return;
+    }
     setOverrides((o) => ({ ...o, [id]: stage }));
     startTransition(async () => {
       const res = await updateLeadStage(id, stage);
@@ -126,7 +139,14 @@ export function LeadsBoard({
               return (
                 <Column key={s.value} id={s.value} title={s.label} count={items.length} value={value}>
                   {items.map((l) => (
-                    <LeadCard key={l.id} lead={l} owner={l.assigned_to ? names[l.assigned_to] : undefined} draggable={canEdit} showBranch={showBranch} />
+                    <LeadCard
+                      key={l.id}
+                      lead={l}
+                      owner={l.assigned_to ? names[l.assigned_to] : undefined}
+                      draggable={canEdit}
+                      showBranch={showBranch}
+                      onEdit={canEditDetails ? () => setEditing(l) : undefined}
+                    />
                   ))}
                 </Column>
               );
@@ -146,7 +166,7 @@ export function LeadsBoard({
                 <TableHead className="text-right">Est. value</TableHead>
                 <TableHead>Stage</TableHead>
                 <TableHead>Owner</TableHead>
-                {canDelete && <TableHead />}
+                {(canDelete || canEditDetails) && <TableHead />}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -175,7 +195,9 @@ export function LeadsBoard({
                         className="h-7 w-44 text-xs"
                       >
                         {LEAD_STAGES.map((s) => (
-                          <option key={s.value} value={s.value}>{s.label}</option>
+                          <option key={s.value} value={s.value} disabled={s.value === "closed_won" && l.stage !== "closed_won"}>
+                            {s.label}
+                          </option>
                         ))}
                       </NativeSelect>
                     ) : (
@@ -183,9 +205,16 @@ export function LeadsBoard({
                     )}
                   </TableCell>
                   <TableCell className="text-sm">{l.assigned_to ? names[l.assigned_to] ?? "—" : "—"}</TableCell>
-                  {canDelete && (
+                  {(canDelete || canEditDetails) && (
                     <TableCell>
-                      <DeleteButton id={l.id} name={l.customer_name} />
+                      <div className="flex justify-end gap-1">
+                        {canEditDetails && (
+                          <Button variant="ghost" size="icon-sm" aria-label={`Edit ${l.customer_name}`} onClick={() => setEditing(l)}>
+                            <Pencil />
+                          </Button>
+                        )}
+                        {canDelete && l.stage !== "closed_won" && <DeleteButton id={l.id} name={l.customer_name} />}
+                      </div>
                     </TableCell>
                   )}
                 </TableRow>
@@ -194,6 +223,15 @@ export function LeadsBoard({
           </Table>
         </div>
       )}
+      <EditLeadDialog lead={editing} onClose={() => setEditing(null)} />
+      <LostReasonDialog
+        lead={losing}
+        onClose={() => setLosing(null)}
+        onDone={() => {
+          if (losing) setOverrides((o) => ({ ...o, [losing.id]: "lost" }));
+          setLosing(null);
+        }}
+      />
     </div>
   );
 }
@@ -233,7 +271,19 @@ function Column({
   );
 }
 
-function LeadCard({ lead, owner, draggable, showBranch }: { lead: Lead; owner?: string; draggable: boolean; showBranch: boolean }) {
+function LeadCard({
+  lead,
+  owner,
+  draggable,
+  showBranch,
+  onEdit,
+}: {
+  lead: Lead;
+  owner?: string;
+  draggable: boolean;
+  showBranch: boolean;
+  onEdit?: () => void;
+}) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: lead.id, disabled: !draggable });
   const age = daysSince(lead.stage_changed_at);
   return (
@@ -250,12 +300,29 @@ function LeadCard({ lead, owner, draggable, showBranch }: { lead: Lead; owner?: 
     >
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-medium leading-snug">{lead.customer_name}</h3>
-        <Badge variant="outline" className="shrink-0 text-[10px]">{lead.disco}</Badge>
+        <div className="flex shrink-0 items-center gap-1">
+          <Badge variant="outline" className="text-[10px]">{lead.disco}</Badge>
+          {onEdit && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Edit ${lead.customer_name}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              onClick={onEdit}
+            >
+              <Pencil />
+            </Button>
+          )}
+        </div>
       </div>
       <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
         <Phone className="size-3" /> {lead.phone}
       </div>
       {lead.utility_ref && <div className="mt-1 font-mono text-[11px] text-muted-foreground">Ref {lead.utility_ref}</div>}
+      {lead.stage === "lost" && lead.lost_reason && (
+        <div className="mt-1 line-clamp-2 text-[11px] italic text-muted-foreground">Lost: {lead.lost_reason}</div>
+      )}
       <div className="mt-2 flex items-center justify-between text-xs">
         <span className="tabular-nums">Bill {formatPKRCompact(lead.monthly_bill_pkr)}/mo</span>
         <span className="font-medium tabular-nums">{formatPKRCompact(lead.estimated_value_pkr)}</span>

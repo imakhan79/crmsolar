@@ -12,10 +12,22 @@ Next.js 16 (App Router, TypeScript, Tailwind v4, shadcn/ui, Recharts) + Supabase
 | `/dashboard/projects` | Installation milestones + 5-step DISCO green-meter workflow with >14-day bottleneck alerts |
 | `/dashboard/warranty` | Searchable serial registry with warranty countdowns |
 | `/dashboard/support` | Realtime O&M ticketing with live SLA timers and technician assignment |
-| `/dashboard/team` | Super admin: roles, branches, activation |
+| `/dashboard/catalog` | Super admin: panels, inverters, batteries and prices |
+| `/dashboard/team` | Super admin: add staff logins, roles, branches, activation |
 
 ## Roles (enforced by RLS)
 `super_admin` (all branches) · `branch_manager` · `sales_exec` · `engineer` · `net_metering_coord` · `support_agent` — all scoped to their branch.
+
+## Security model
+Role rules live in the database (`003_hardening.sql`), not only in server actions, because every browser holds the publishable key and a user JWT:
+- per-column role checks (engineering sign-off, installation vs net-metering stages, project details)
+- proposal pricing recomputed from the catalog; proposals locked once issued; >25% discount needs a branch manager
+- accepting a proposal wins the lead and opens the project atomically; won leads cannot be deleted
+- SLA deadlines always derived from creation time + priority
+- same-branch links for leads, surveys, proposals, projects, tickets and assignees
+- self-registered accounts start **inactive**; super admins create staff from Team & Roles
+
+**Before go-live:** disable sign-ups (Supabase → Authentication → Sign In / Providers), set `DISABLE_DEMO_LOGIN=1` on Vercel, and delete or re-password the `002_demo_users.sql` accounts.
 
 ## Setup
 ```bash
@@ -23,6 +35,7 @@ cp .env.example .env.local    # fill URL, publishable key, DATABASE_URL (session
 npm install
 npm run db:migrate            # applies supabase/migrations/*.sql
 npm run db:test-rls           # impersonates users to verify branch isolation
+npm run db:test-security      # tries known role bypasses + full workflow (rolled back)
 npm run dev
 ```
 `002_demo_users.sql` creates demo staff logins (`admin@aepower.pk`, `lhr.sales@aepower.pk`, …). **Rotate or delete them before production.**
