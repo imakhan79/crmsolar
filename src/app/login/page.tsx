@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Logo } from "@/components/app/logo";
 import { LoginForm } from "./login-form";
+import { DemoLogin } from "./demo-login";
+import { demoLoginEnabled } from "@/lib/demo-accounts";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -45,6 +47,7 @@ async function LoginContent({ searchParams }: { searchParams: PageProps<"/login"
             </p>
           )}
           <LoginForm next={next} />
+          {demoLoginEnabled() && <DemoLogin />}
         </div>
       </section>
     </main>
