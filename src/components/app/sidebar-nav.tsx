@@ -47,11 +47,11 @@ export function SidebarNav({ isSuperAdmin, onNavigate }: { isSuperAdmin: boolean
             className={cn(
               "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
               active
-                ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+                ? "bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-sm shadow-black/30"
+                : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             )}
           >
-            <Icon className={cn("size-4", active && "text-sidebar-primary")} />
+            <Icon className="size-4" />
             {label}
           </Link>
         );

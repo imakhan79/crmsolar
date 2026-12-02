@@ -16,9 +16,9 @@ export function MobileNav({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       {open && (
         <div className="fixed inset-0 z-50 flex">
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="relative flex w-72 flex-col gap-6 bg-sidebar p-4">
+          <aside className="relative flex w-72 flex-col gap-6 border-t-4 border-primary bg-sidebar p-4">
             <div className="flex items-center justify-between">
-              <Logo invert />
+              <Logo invert tagline size="sm" />
               <Button variant="ghost" size="icon" aria-label="Close menu" className="text-sidebar-foreground" onClick={() => setOpen(false)}>
                 <X />
               </Button>

@@ -1,17 +1,37 @@
+import Image from "next/image";
 import { cn } from "@/lib/utils";
+import logoDark from "@/assets/aepower-logo.png";
+import logoLight from "@/assets/aepower-logo-light.png";
 
-export function Logo({ className, invert }: { className?: string; invert?: boolean }) {
+/**
+ * AE Power brand logo. `invert` uses the white-text version for dark surfaces
+ * (sidebar, login hero). `tagline` adds the CRM label beneath.
+ */
+export function Logo({
+  className,
+  invert,
+  tagline,
+  size = "md",
+}: {
+  className?: string;
+  invert?: boolean;
+  tagline?: boolean;
+  size?: "sm" | "md" | "lg";
+}) {
+  const h = { sm: "h-10", md: "h-14", lg: "h-24" }[size];
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <svg viewBox="0 0 32 32" className="size-8 shrink-0" aria-hidden>
-        <rect width="32" height="32" rx="8" className="fill-primary" />
-        <circle cx="16" cy="13" r="5" fill="oklch(0.82 0.16 80)" />
-        <path d="M7 24h18M9.5 20.5h13" stroke="white" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-      <div className="leading-tight">
-        <div className={cn("font-semibold tracking-tight", invert ? "text-sidebar-foreground" : "text-foreground")}>AE Power</div>
-        <div className={cn("text-[11px]", invert ? "text-sidebar-foreground/60" : "text-muted-foreground")}>Solar EPC &amp; O&amp;M CRM</div>
-      </div>
+    <div className={cn("flex flex-col items-start gap-1.5", className)}>
+      <Image src={invert ? logoLight : logoDark} alt="AE Power — Powering Pakistan Since 2012" priority className={cn("w-auto", h)} />
+      {tagline && (
+        <span
+          className={cn(
+            "font-heading text-[10px] font-semibold uppercase tracking-[0.2em]",
+            invert ? "text-sidebar-foreground/60" : "text-muted-foreground"
+          )}
+        >
+          Solar EPC &amp; O&amp;M CRM
+        </span>
+      )}
     </div>
   );
 }

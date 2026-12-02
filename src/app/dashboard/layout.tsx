@@ -45,10 +45,10 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 bg-sidebar p-4 lg:flex print:hidden">
-        <Logo invert className="px-2" />
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 border-t-4 border-primary bg-sidebar p-4 lg:flex print:hidden">
+        <Logo invert tagline className="px-2 pt-1" />
         <SidebarNav isSuperAdmin={isSuperAdmin} />
-        <div className="mt-auto rounded-lg bg-sidebar-accent/60 p-3 text-xs text-sidebar-foreground/70">
+        <div className="mt-auto rounded-lg border-l-2 border-sidebar-primary bg-sidebar-accent/60 p-3 text-xs text-sidebar-foreground/70">
           <div className="font-medium text-sidebar-foreground">{isSuperAdmin ? "All branches" : `${branchName(profile.branch_id)} branch`}</div>
           Signed in as {ROLE_LABELS[profile.role]}
         </div>

@@ -4,10 +4,10 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 
 /** Validated categorical slots 1–4 (fixed order: branch id 1→4). Contrast WARN → legend + table view provided. */
 const BRANCH_COLORS: Record<string, string> = {
-  LHR: "#257de0",
-  ISB: "#f47230",
-  GRW: "#00b894",
-  KHI: "#f2a600",
+  LHR: "#e02b2d",
+  ISB: "#27272a",
+  GRW: "#f2a600",
+  KHI: "#94979e",
 };
 
 const axis = { stroke: "var(--muted-foreground)", fontSize: 12, tickLine: false, axisLine: false } as const;
