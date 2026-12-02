@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  CalendarClock,
   ClipboardCheck,
   FileSpreadsheet,
   Gauge,
@@ -17,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: Gauge },
+  { href: "/dashboard/follow-ups", label: "Follow-ups", icon: CalendarClock },
   { href: "/dashboard/leads", label: "Leads & Pipeline", icon: KanbanSquare },
   { href: "/dashboard/surveys", label: "Site Surveys", icon: ClipboardCheck },
   { href: "/dashboard/proposals", label: "Proposals & BOQ", icon: FileSpreadsheet },
@@ -25,7 +27,16 @@ const NAV = [
   { href: "/dashboard/support", label: "O&M Support Desk", icon: Headset },
 ];
 
-export function SidebarNav({ isSuperAdmin, onNavigate }: { isSuperAdmin: boolean; onNavigate?: () => void }) {
+export function SidebarNav({
+  isSuperAdmin,
+  dueCount = 0,
+  onNavigate,
+}: {
+  isSuperAdmin: boolean;
+  /** The user's follow-ups that are overdue or due today. */
+  dueCount?: number;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
   const items = isSuperAdmin
     ? [
@@ -53,6 +64,17 @@ export function SidebarNav({ isSuperAdmin, onNavigate }: { isSuperAdmin: boolean
           >
             <Icon className="size-4" />
             {label}
+            {href === "/dashboard/follow-ups" && dueCount > 0 && (
+              <span
+                aria-label={`${dueCount} due`}
+                className={cn(
+                  "ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold tabular-nums",
+                  active ? "bg-white text-primary" : "bg-sidebar-primary text-sidebar-primary-foreground"
+                )}
+              >
+                {dueCount > 99 ? "99+" : dueCount}
+              </span>
+            )}
           </Link>
         );
       })}

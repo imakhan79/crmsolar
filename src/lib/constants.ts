@@ -2,6 +2,7 @@ import type {
   AppRole,
   ConnectionType,
   Disco,
+  FollowUpKind,
   InstallationStage,
   LeadStage,
   NetMeteringStage,
@@ -106,8 +107,17 @@ export const labelOf = <T extends string>(list: { value: T; label: string }[], v
   list.find((x) => x.value === v)?.label ?? (v ?? "—");
 
 /** Roles allowed to perform each kind of write (mirrors RLS; RLS is the source of truth). */
+export const FOLLOWUP_KINDS: { value: FollowUpKind; label: string }[] = [
+  { value: "call", label: "Call" },
+  { value: "whatsapp", label: "WhatsApp" },
+  { value: "visit", label: "Site visit" },
+  { value: "meeting", label: "Meeting" },
+  { value: "email", label: "Email" },
+];
+
 export const CAN = {
   editLeads: ["super_admin", "branch_manager", "sales_exec"] as AppRole[],
+  followUps: ["super_admin", "branch_manager", "sales_exec", "engineer"] as AppRole[],
   editSurveys: ["super_admin", "branch_manager", "sales_exec", "engineer"] as AppRole[],
   signOffSurvey: ["super_admin", "branch_manager", "engineer"] as AppRole[],
   editProposals: ["super_admin", "branch_manager", "sales_exec", "engineer"] as AppRole[],

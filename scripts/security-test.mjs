@@ -88,6 +88,21 @@ await q("   new staff active in ISB", "admin", "select role, branch_id, is_activ
 await q("admin edits catalog price", "admin", n("update equipment_catalog set unit_price_pkr=unit_price_pkr where type='battery'"), [], (r) => r.n !== "0");
 await q("admin moves project to manager stage", "admin", n("update projects set system_kw=system_kw+0 where branch_id=1"), [], (r) => r.n !== "0");
 
+console.log("--- follow-ups (004)");
+const lhrLead = (await c.query("select id from leads where branch_id=1 and stage not in ('closed_won','lost') limit 1")).rows[0].id;
+const fuCols = "lead_id,branch_id,kind,due_at,note";
+await q("sales follow-up on KHI lead (known id)", "lhr.sales", `insert into follow_ups(${fuCols}) values($1,1,'call',now(),'x') returning id`, [khiLead], "deny");
+await q("support agent schedules follow-up", "lhr.support", `insert into follow_ups(${fuCols}) values($1,1,'call',now(),'x') returning id`, [lhrLead], "deny");
+await q("sales assigns follow-up to KHI staff", "lhr.sales", `insert into follow_ups(${fuCols},assigned_to) values($1,1,'call',now(),'x',$2) returning id`, [lhrLead, U["khi.support"]], "deny");
+const fu = await q("sales schedules (branch from lead)", "lhr.sales", `insert into follow_ups(${fuCols}) values($1,4,'call',now()+interval '1 day','x') returning id, branch_id, assigned_to = auth.uid() as mine`, [lhrLead], (r) => r.branch_id === 1 && r.mine === true);
+await q("KHI manager can't see LHR follow-up", "khi.manager", "select count(*) n from follow_ups where id=$1", [fu.id], (r) => r.n === "0");
+await q("sales completes (stamp forced)", "lhr.sales", "update follow_ups set done_at='2000-01-01', done_by=$2, outcome='Spoke, sending bill' where id=$1 returning done_at > now()-interval '1 minute' as now_ts, done_by = auth.uid() as me", [fu.id, U["admin"]], (r) => r.now_ts === true && r.me === true);
+await q("completed history is frozen", "lhr.manager", "update follow_ups set due_at=now()+interval '9 days', kind='visit', outcome='fixed typo' where id=$1 returning kind, outcome", [fu.id], (r) => r.kind === "call" && r.outcome === "fixed typo");
+await q("completed history can't be deleted", "lhr.manager", n("delete from follow_ups where id=$1"), [fu.id], "deny");
+const fu2 = await q("sales schedules another", "lhr.sales", `insert into follow_ups(${fuCols}) values($1,1,'whatsapp',now()+interval '2 days','y') returning id`, [lhrLead], (r) => !!r.id);
+await q("other sales can't delete it", "lhr.engineer", n("delete from follow_ups where id=$1"), [fu2.id], "deny");
+await q("manager deletes open follow-up", "lhr.manager", n("delete from follow_ups where id=$1"), [fu2.id], (r) => r.n === "1");
+
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 await c.query("rollback");
 await c.end();

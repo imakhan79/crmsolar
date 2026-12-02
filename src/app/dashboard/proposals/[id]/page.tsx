@@ -12,6 +12,7 @@ import { Logo } from "@/components/app/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { ProposalStatusBadge } from "../status-badge";
 import { ProposalActions } from "./proposal-actions";
+import { WhatsAppButton } from "@/components/app/whatsapp-button";
 
 // Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
 export const instant = false;
@@ -80,7 +81,25 @@ export default async function ProposalPage({ params }: PageProps<"/dashboard/pro
         <Link href="/dashboard/proposals" className={buttonVariants({ variant: "ghost" })}>
           <ArrowLeft /> All proposals
         </Link>
-        <ProposalActions id={p.id} status={p.status} canEdit={CAN.editProposals.includes(profile.role)} />
+        <div className="flex flex-wrap items-center gap-2">
+          {p.lead?.phone && (
+            <WhatsAppButton
+              phone={p.lead.phone}
+              context="quotation"
+              leadId={CAN.followUps.includes(profile.role) ? p.lead_id : undefined}
+              vars={{
+                name: p.lead.customer_name,
+                agent: profile.full_name,
+                proposalNo: p.proposal_no,
+                systemKw: formatNumber(p.system_kw, 2),
+                total: formatPKR(p.total_pkr),
+                savings: formatPKR(p.annual_savings_pkr),
+                payback: formatNumber(p.payback_years, 1),
+              }}
+            />
+          )}
+          <ProposalActions id={p.id} status={p.status} canEdit={CAN.editProposals.includes(profile.role)} />
+        </div>
       </div>
 
       <article className="quotation space-y-6 rounded-xl border bg-white p-8 text-[13px] text-zinc-900 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none">

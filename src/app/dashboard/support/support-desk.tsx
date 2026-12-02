@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { TONE } from "@/lib/tones";
+import { WhatsAppButton } from "@/components/app/whatsapp-button";
 
 type Tech = { id: string; name: string; role: AppRole; branch_id: number | null };
 
@@ -216,7 +217,17 @@ function TicketCard({
           <div className="mt-1 flex items-center gap-1.5 font-medium">
             <Icon className="size-4 text-primary" /> {labelOf(TICKET_CATEGORIES, t.category)}
           </div>
-          <div className="text-sm">{t.customer_name}{t.phone ? ` · ${t.phone}` : ""}</div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>{t.customer_name}{t.phone ? ` · ${t.phone}` : ""}</span>
+            {t.phone && (
+              <WhatsAppButton
+                compact
+                phone={t.phone}
+                context="ticket"
+                vars={{ name: t.customer_name, ticketNo: t.ticket_no, issue: labelOf(TICKET_CATEGORIES, t.category) }}
+              />
+            )}
+          </div>
         </div>
         <SlaTimer ticket={t} now={now} />
       </div>

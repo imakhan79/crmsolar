@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client";
  * RLS applies to Realtime, so users only receive events for rows they can see.
  */
 export function useRealtimeRefresh(
-  table: "leads" | "tickets",
+  table: "leads" | "tickets" | "follow_ups",
   onEvent?: (payload: { eventType: string; new: Record<string, unknown>; old: Record<string, unknown> }) => void
 ) {
   const router = useRouter();

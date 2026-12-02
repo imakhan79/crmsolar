@@ -81,6 +81,23 @@ export interface Lead {
   created_at: string;
 }
 
+export type FollowUpKind = "call" | "whatsapp" | "visit" | "meeting" | "email";
+
+export interface FollowUp {
+  id: string;
+  lead_id: string;
+  branch_id: number;
+  kind: FollowUpKind;
+  due_at: string;
+  note: string | null;
+  assigned_to: string | null;
+  done_at: string | null;
+  outcome: string | null;
+  done_by: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
 export interface SiteSurvey {
   id: string;
   lead_id: string;

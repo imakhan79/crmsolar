@@ -81,8 +81,19 @@ export async function createLead(_prev: ActionResult | null, formData: FormData)
     .single();
 
   if (error) return dbError(error);
-  revalidate();
-  return { ok: true, id: data.id, message: "Lead created" };
+
+  // Every new lead starts with a first-contact call within 2 hours, so nobody is forgotten.
+  await supabase.from("follow_ups").insert({
+    lead_id: data.id,
+    kind: "call",
+    due_at: new Date(Date.now() + 2 * 3_600_000).toISOString(),
+    note: "First contact: introduce AE Power and ask about the bill",
+    assigned_to: profile!.id,
+    branch_id: 0, // set from the lead by a database trigger
+  });
+
+  revalidatePath("/dashboard", "layout");
+  return { ok: true, id: data.id, message: "Lead created · first call scheduled" };
 }
 
 export async function updateLeadStage(id: string, stage: LeadStage, lostReason?: string): Promise<ActionResult> {

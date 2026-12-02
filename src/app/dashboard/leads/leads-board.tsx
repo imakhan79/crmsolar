@@ -12,11 +12,13 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
-import { LayoutGrid, List, Pencil, Phone, Search, Trash2 } from "lucide-react";
+import { CalendarClock, CalendarPlus, LayoutGrid, List, Pencil, Phone, Search, Trash2 } from "lucide-react";
 import { deleteLead, updateLeadStage } from "@/lib/actions/leads";
 import { branchName, LEAD_STAGES, leadStageLabel } from "@/lib/constants";
-import { daysSince, formatPKR, formatPKRCompact } from "@/lib/format";
-import type { Lead, LeadStage } from "@/lib/types";
+import { daysSince, formatDateTime, formatPKR, formatPKRCompact } from "@/lib/format";
+import type { FollowUpKind, Lead, LeadStage } from "@/lib/types";
+import { WhatsAppButton } from "@/components/app/whatsapp-button";
+import { DueBadge, dueState, KIND_ICON, kindLabel, LeadActivityDialog, type Person } from "@/components/app/follow-ups";
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh";
 import { toastResult } from "@/components/app/toast-result";
 import { NativeSelect } from "@/components/app/native-select";
@@ -45,6 +47,11 @@ export function LeadsBoard({
   canEditDetails,
   canDelete,
   showBranch,
+  nextFollowUp,
+  canFollowUp,
+  staff,
+  currentUserId,
+  agentName,
 }: {
   initialLeads: Lead[];
   names: Record<string, string>;
@@ -52,6 +59,11 @@ export function LeadsBoard({
   canEditDetails: boolean;
   canDelete: boolean;
   showBranch: boolean;
+  nextFollowUp: Record<string, { kind: FollowUpKind; due_at: string }>;
+  canFollowUp: boolean;
+  staff: Person[];
+  currentUserId: string;
+  agentName: string;
 }) {
   // Local optimistic overrides on top of server data (server data refreshes via realtime).
   const [overrides, setOverrides] = useState<Record<string, LeadStage>>({});
@@ -60,8 +72,11 @@ export function LeadsBoard({
   const [, startTransition] = useTransition();
   const [editing, setEditing] = useState<Lead | null>(null);
   const [losing, setLosing] = useState<Lead | null>(null);
+  const [activity, setActivity] = useState<Lead | null>(null);
+  const [now] = useState(() => Date.now());
 
   useRealtimeRefresh("leads", () => setOverrides({}));
+  useRealtimeRefresh("follow_ups");
 
   const leads = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -147,6 +162,11 @@ export function LeadsBoard({
                       draggable={canEdit}
                       showBranch={showBranch}
                       onEdit={canEditDetails ? () => setEditing(l) : undefined}
+                      next={nextFollowUp[l.id]}
+                      now={now}
+                      onFollowUps={() => setActivity(l)}
+                      agentName={agentName}
+                      logWhatsApp={canFollowUp}
                     />
                   ))}
                 </Column>
@@ -167,13 +187,14 @@ export function LeadsBoard({
                 <TableHead className="text-right">Est. value</TableHead>
                 <TableHead>Stage</TableHead>
                 <TableHead>Owner</TableHead>
-                {(canDelete || canEditDetails) && <TableHead />}
+                <TableHead>Next follow-up</TableHead>
+                <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
               {leads.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">No leads found.</TableCell>
+                  <TableCell colSpan={10} className="py-8 text-center text-muted-foreground">No leads found.</TableCell>
                 </TableRow>
               )}
               {leads.map((l) => (
@@ -206,9 +227,25 @@ export function LeadsBoard({
                     )}
                   </TableCell>
                   <TableCell className="text-sm">{l.assigned_to ? names[l.assigned_to] ?? "—" : "—"}</TableCell>
-                  {(canDelete || canEditDetails) && (
-                    <TableCell>
+                  <TableCell>
+                    {nextFollowUp[l.id] ? (
+                      <DueBadge state={dueState(nextFollowUp[l.id].due_at, now)} dueAt={nextFollowUp[l.id].due_at} />
+                    ) : (
+                      !["closed_won", "lost"].includes(l.stage) && <span className="text-xs font-medium text-primary">None scheduled</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
                       <div className="flex justify-end gap-1">
+                        <WhatsAppButton
+                          compact
+                          phone={l.phone}
+                          context="lead"
+                          leadId={canFollowUp ? l.id : undefined}
+                          vars={{ name: l.customer_name, agent: agentName }}
+                        />
+                        <Button variant="ghost" size="icon-sm" aria-label={`Follow-ups for ${l.customer_name}`} onClick={() => setActivity(l)}>
+                          <CalendarClock />
+                        </Button>
                         {canEditDetails && (
                           <Button variant="ghost" size="icon-sm" aria-label={`Edit ${l.customer_name}`} onClick={() => setEditing(l)}>
                             <Pencil />
@@ -216,8 +253,7 @@ export function LeadsBoard({
                         )}
                         {canDelete && l.stage !== "closed_won" && <DeleteButton id={l.id} name={l.customer_name} />}
                       </div>
-                    </TableCell>
-                  )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -225,6 +261,14 @@ export function LeadsBoard({
         </div>
       )}
       <EditLeadDialog lead={editing} onClose={() => setEditing(null)} />
+      <LeadActivityDialog
+        lead={activity}
+        onClose={() => setActivity(null)}
+        canEdit={canFollowUp}
+        people={staff}
+        currentUserId={currentUserId}
+        agentName={agentName}
+      />
       <LostReasonDialog
         lead={losing}
         onClose={() => setLosing(null)}
@@ -278,12 +322,22 @@ function LeadCard({
   draggable,
   showBranch,
   onEdit,
+  next,
+  now,
+  onFollowUps,
+  agentName,
+  logWhatsApp,
 }: {
   lead: Lead;
   owner?: string;
   draggable: boolean;
   showBranch: boolean;
   onEdit?: () => void;
+  next?: { kind: FollowUpKind; due_at: string };
+  now: number;
+  onFollowUps: () => void;
+  agentName: string;
+  logWhatsApp: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: lead.id, disabled: !draggable });
   const age = daysSince(lead.stage_changed_at);
@@ -303,6 +357,13 @@ function LeadCard({
         <h3 className="font-medium leading-snug">{lead.customer_name}</h3>
         <div className="flex shrink-0 items-center gap-1">
           <Badge variant="outline" className="text-[10px]">{lead.disco}</Badge>
+          <WhatsAppButton
+            compact
+            phone={lead.phone}
+            context="lead"
+            leadId={logWhatsApp ? lead.id : undefined}
+            vars={{ name: lead.customer_name, agent: agentName }}
+          />
           {onEdit && (
             <Button
               variant="ghost"
@@ -328,6 +389,7 @@ function LeadCard({
         <span className="tabular-nums">Bill {formatPKRCompact(lead.monthly_bill_pkr)}/mo</span>
         <span className="font-medium tabular-nums">{formatPKRCompact(lead.estimated_value_pkr)}</span>
       </div>
+      <FollowUpStrip lead={lead} next={next} now={now} onClick={onFollowUps} />
       <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
         <span>{owner ?? "Unassigned"}{showBranch ? ` · ${branchName(lead.branch_id)}` : ""}</span>
         <span className={cn(age > 7 && !["closed_won", "lost"].includes(lead.stage) && "font-medium text-primary")}>
@@ -335,6 +397,49 @@ function LeadCard({
         </span>
       </div>
     </article>
+  );
+}
+
+/** Next step on the card: red when overdue, a nudge when an open lead has nothing scheduled. */
+function FollowUpStrip({
+  lead,
+  next,
+  now,
+  onClick,
+}: {
+  lead: Lead;
+  next?: { kind: FollowUpKind; due_at: string };
+  now: number;
+  onClick: () => void;
+}) {
+  const closed = lead.stage === "closed_won" || lead.stage === "lost";
+  if (!next && closed) return null;
+  const state = next ? dueState(next.due_at, now) : null;
+  const Icon = next ? KIND_ICON[next.kind] : CalendarPlus;
+  return (
+    <button
+      type="button"
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      onClick={onClick}
+      className={cn(
+        "mt-2 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11px] transition-colors",
+        !next && "border border-dashed border-primary/50 text-primary hover:bg-primary/5",
+        state === "overdue" && "bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
+        state === "today" && "bg-zinc-900 font-medium text-white hover:bg-zinc-800",
+        state === "upcoming" && "bg-muted text-foreground hover:bg-muted/70"
+      )}
+    >
+      <Icon className="size-3 shrink-0" />
+      {next ? (
+        <span className="truncate">
+          {state === "overdue" ? "Overdue: " : state === "today" ? "Today: " : "Next: "}
+          {kindLabel(next.kind)} · {formatDateTime(next.due_at)}
+        </span>
+      ) : (
+        <span>No follow-up scheduled. Add one</span>
+      )}
+    </button>
   );
 }
 
