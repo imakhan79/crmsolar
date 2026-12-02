@@ -8,6 +8,9 @@ import { BranchFilter } from "@/components/app/branch-filter";
 import { ScheduleSurveyDialog } from "./schedule-survey-dialog";
 import { SurveyList, type SurveyRow } from "./survey-list";
 
+// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
+export const instant = false;
+
 export const metadata: Metadata = { title: "Site Surveys" };
 
 export default async function SurveysPage({ searchParams }: PageProps<"/dashboard/surveys">) {

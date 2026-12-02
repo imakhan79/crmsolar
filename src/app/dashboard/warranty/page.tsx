@@ -14,6 +14,9 @@ import { WarrantySearch } from "./warranty-search";
 import { RegisterEquipmentDialog } from "./register-dialog";
 import { TONE } from "@/lib/tones";
 
+// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
+export const instant = false;
+
 export const metadata: Metadata = { title: "Warranty Vault" };
 
 const TYPE_LABEL: Record<EquipmentType, string> = { panel: "Panel", inverter: "Inverter", battery: "Battery" };

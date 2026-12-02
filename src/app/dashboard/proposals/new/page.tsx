@@ -7,6 +7,9 @@ import type { Equipment } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { ProposalBuilder } from "./proposal-builder";
 
+// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
+export const instant = false;
+
 export const metadata: Metadata = { title: "New proposal" };
 
 export default async function NewProposalPage({ searchParams }: PageProps<"/dashboard/proposals/new">) {

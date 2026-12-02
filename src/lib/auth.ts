@@ -1,11 +1,16 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole, Profile } from "@/lib/types";
 
 /** Current user's profile (deduped per request). Redirects to /login when signed out. */
 export const requireProfile = cache(async (): Promise<Profile> => {
+  // Auth is always checked per request, never prerendered into the cached shell.
+  // Supabase compares the session expiry with the current time, and everything
+  // after this (pages computing "days in stage", SLA timers) needs a real "now".
+  await connection();
   const supabase = await createClient();
   const {
     data: { user },

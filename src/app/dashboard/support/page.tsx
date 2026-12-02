@@ -9,6 +9,9 @@ import { BranchFilter } from "@/components/app/branch-filter";
 import { SupportDesk } from "./support-desk";
 import { NewTicketDialog } from "./new-ticket-dialog";
 
+// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
+export const instant = false;
+
 export const metadata: Metadata = { title: "O&M Support Desk" };
 
 export default async function SupportPage({ searchParams }: PageProps<"/dashboard/support">) {

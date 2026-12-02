@@ -12,6 +12,9 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ProposalStatusBadge } from "./status-badge";
 
+// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
+export const instant = false;
+
 export const metadata: Metadata = { title: "Proposals & BOQ" };
 
 export default async function ProposalsPage({ searchParams }: PageProps<"/dashboard/proposals">) {

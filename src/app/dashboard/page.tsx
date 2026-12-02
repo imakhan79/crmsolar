@@ -21,6 +21,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { CapacityChart, FunnelChart } from "./dashboard-charts";
 
+// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
+export const instant = false;
+
 export const metadata: Metadata = { title: "Dashboard" };
 
 const OPEN_STAGES: LeadStage[] = ["new_inquiry", "site_survey_scheduled", "survey_completed", "proposal_sent", "negotiation"];

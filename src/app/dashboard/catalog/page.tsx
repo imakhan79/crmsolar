@@ -7,6 +7,9 @@ import { PageHeader } from "@/components/app/page-header";
 import { CatalogTable } from "./catalog-table";
 import { CatalogItemDialog } from "./catalog-item-dialog";
 
+// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
+export const instant = false;
+
 export const metadata: Metadata = { title: "Equipment Catalog" };
 
 export default async function CatalogPage() {

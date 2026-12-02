@@ -4,6 +4,7 @@ import { Logo } from "@/components/app/logo";
 import { LoginForm } from "./login-form";
 import { DemoLogin } from "./demo-login";
 import { demoLoginEnabled } from "@/lib/demo-accounts";
+import { CurrentYear } from "@/components/app/current-year";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -35,7 +36,7 @@ async function LoginContent({ searchParams }: { searchParams: PageProps<"/login"
             across Lahore, Islamabad, Gujranwala and Karachi.
           </p>
         </div>
-        <p className="relative text-xs text-sidebar-foreground/50">© {new Date().getFullYear()} AE Power · Powering Pakistan Since 2012 · aepower.pk</p>
+        <p className="relative text-xs text-sidebar-foreground/50">© <CurrentYear /> AE Power · Powering Pakistan Since 2012 · aepower.pk</p>
       </section>
       <section className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm space-y-6">

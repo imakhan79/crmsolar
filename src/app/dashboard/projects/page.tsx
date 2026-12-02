@@ -7,6 +7,9 @@ import { PageHeader } from "@/components/app/page-header";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { ProjectTracker } from "./project-tracker";
 
+// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
+export const instant = false;
+
 export const metadata: Metadata = { title: "Installation & Net Metering" };
 
 export default async function ProjectsPage({ searchParams }: PageProps<"/dashboard/projects">) {

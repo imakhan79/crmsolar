@@ -8,6 +8,9 @@ import { BranchFilter } from "@/components/app/branch-filter";
 import { LeadsBoard } from "./leads-board";
 import { NewLeadDialog } from "./new-lead-dialog";
 
+// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
+export const instant = false;
+
 export const metadata: Metadata = { title: "Leads & Pipeline" };
 
 export default async function LeadsPage({ searchParams }: PageProps<"/dashboard/leads">) {
