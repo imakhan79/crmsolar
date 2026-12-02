@@ -159,13 +159,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-4 text-amber-600" /> Net metering bottlenecks
+              <AlertTriangle className="size-4 text-primary" /> Net metering bottlenecks
             </CardTitle>
             <CardDescription>Projects stuck in a DISCO stage for more than {NM_BOTTLENECK_DAYS} days</CardDescription>
           </CardHeader>
           <CardContent>
             {bottlenecks.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No stalled applications. 🎉</p>
+              <p className="text-sm text-muted-foreground">No stalled applications.</p>
             ) : (
               <ul className="divide-y">
                 {bottlenecks.slice(0, 6).map((p) => (
@@ -189,7 +189,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Clock className="size-4 text-red-600" /> SLA breaches
+              <Clock className="size-4 text-primary" /> SLA breaches
             </CardTitle>
             <CardDescription>Open tickets past their resolution deadline</CardDescription>
           </CardHeader>
@@ -241,13 +241,13 @@ function Kpi({
       <CardContent className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="text-sm text-muted-foreground">{label}</p>
-          <p className="text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
-          <p className={alert ? "text-xs font-medium text-red-700" : "text-xs text-muted-foreground"}>
+          <p className="font-heading text-2xl font-bold tabular-nums tracking-tight">{value}</p>
+          <p className={alert ? "text-xs font-semibold text-primary" : "text-xs text-muted-foreground"}>
             {alert && <AlertTriangle className="mr-1 inline size-3" aria-hidden />}
             {hint}
           </p>
         </div>
-        <div className="rounded-lg bg-primary/10 p-2 text-primary">
+        <div className="rounded-lg bg-zinc-900 p-2.5 text-primary shadow-sm dark:bg-zinc-800">
           <Icon className="size-5" />
         </div>
       </CardContent>

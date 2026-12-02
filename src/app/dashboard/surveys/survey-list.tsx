@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { TONE } from "@/lib/tones";
 
 export type SurveyRow = SiteSurvey & {
   lead: { customer_name: string; phone: string; address: string | null; disco: Disco; utility_ref: string | null; monthly_bill_pkr: number | null } | null;
@@ -98,12 +99,12 @@ function SurveyCard({ row, canEdit, canSignOff, showBranch }: { row: SurveyRow; 
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {row.status === "scheduled" && <Badge className="bg-sky-100 text-sky-800">Scheduled</Badge>}
-          {row.status === "completed" && <Badge className="bg-violet-100 text-violet-800">Completed</Badge>}
+          {row.status === "scheduled" && <Badge className={TONE.active}>Scheduled</Badge>}
+          {row.status === "completed" && <Badge className={TONE.neutral}>Completed</Badge>}
           {row.engineering_signoff ? (
-            <Badge className="bg-emerald-100 text-emerald-800"><ShieldCheck className="size-3" /> Signed off</Badge>
+            <Badge className={TONE.done}><ShieldCheck className="size-3" /> Signed off</Badge>
           ) : (
-            row.status === "completed" && <Badge variant="outline" className="text-amber-700">Awaiting sign-off</Badge>
+            row.status === "completed" && <Badge className={TONE.warn}>Awaiting sign-off</Badge>
           )}
           <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
         </div>

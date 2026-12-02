@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { WarrantySearch } from "./warranty-search";
 import { RegisterEquipmentDialog } from "./register-dialog";
+import { TONE } from "@/lib/tones";
 
 export const metadata: Metadata = { title: "Warranty Vault" };
 
@@ -133,11 +134,11 @@ export default async function WarrantyPage({ searchParams }: PageProps<"/dashboa
 function Countdown({ days }: { days: number }) {
   if (days < 0)
     return (
-      <Badge className="bg-red-100 text-red-800"><ShieldX className="size-3" /> Expired {Math.abs(days)}d ago</Badge>
+      <Badge className={TONE.danger}><ShieldX className="size-3" /> Expired {Math.abs(days)}d ago</Badge>
     );
   const years = Math.floor(days / 365);
   const months = Math.floor((days % 365) / 30);
   const label = years > 0 ? `${years}y ${months}m left` : `${days}d left`;
-  if (days <= 180) return <Badge className="bg-amber-100 text-amber-800"><ShieldAlert className="size-3" /> {label}</Badge>;
-  return <Badge className="bg-emerald-100 text-emerald-800"><ShieldCheck className="size-3" /> {label}</Badge>;
+  if (days <= 180) return <Badge className={TONE.warn}><ShieldAlert className="size-3" /> {label}</Badge>;
+  return <Badge className={TONE.neutral}><ShieldCheck className="size-3" /> {label}</Badge>;
 }

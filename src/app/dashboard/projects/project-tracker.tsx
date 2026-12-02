@@ -247,14 +247,14 @@ function Stepper({
                 aria-current={current ? "step" : undefined}
                 className={cn(
                   "flex w-full flex-col items-start gap-1 rounded-md border-t-4 px-1.5 pt-1.5 text-left text-[11px] leading-tight transition-colors",
-                  complete && "border-t-emerald-600 text-foreground",
-                  current && (alert ? "border-t-red-600 font-medium text-red-800" : "border-t-amber-500 font-medium"),
+                  complete && "border-t-zinc-900 text-foreground dark:border-t-zinc-100",
+                  current && (alert ? "border-t-primary bg-primary/10 font-semibold text-primary" : "border-t-primary font-semibold text-foreground"),
                   !complete && !current && "border-t-muted text-muted-foreground",
                   editable && i !== currentIndex && "hover:bg-muted"
                 )}
               >
                 <span className="flex items-center gap-1">
-                  {complete && <Check className="size-3 text-emerald-600" />}
+                  {complete && <Check className="size-3 text-primary" />}
                   {s.label}
                 </span>
               </button>

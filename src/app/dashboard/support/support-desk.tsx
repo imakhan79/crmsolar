@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { TONE } from "@/lib/tones";
 
 type Tech = { id: string; name: string; role: AppRole; branch_id: number | null };
 
@@ -32,10 +33,10 @@ const CATEGORY_ICON: Record<TicketCategory, React.ComponentType<{ className?: st
 };
 
 const PRIORITY_STYLE: Record<TicketPriority, string> = {
-  critical: "bg-red-100 text-red-800",
-  high: "bg-orange-100 text-orange-800",
-  medium: "bg-sky-100 text-sky-800",
-  low: "bg-zinc-100 text-zinc-700",
+  critical: TONE.danger,
+  high: TONE.active,
+  medium: TONE.warn,
+  low: TONE.neutral,
 };
 
 function useNow(intervalMs = 1000) {
@@ -120,7 +121,7 @@ export function SupportDesk({
           </Button>
         ))}
         <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Radio className="size-3.5 text-emerald-600" /> Live updates
+          <Radio className="size-3.5 animate-pulse text-primary" /> Live updates
         </span>
       </div>
 
@@ -147,7 +148,7 @@ function SlaTimer({ ticket, now }: { ticket: Ticket; now: number }) {
   if (!OPEN_TICKET_STATUSES.includes(ticket.status)) {
     const met = ticket.resolved_at && new Date(ticket.resolved_at).getTime() <= due;
     return (
-      <Badge className={met ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}>
+      <Badge className={met ? TONE.done : TONE.danger}>
         {met ? "SLA met" : "SLA missed"}
       </Badge>
     );
@@ -159,16 +160,16 @@ function SlaTimer({ ticket, now }: { ticket: Ticket; now: number }) {
   const s = Math.floor((abs % 60_000) / 1000);
   const text = `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
   const pct = Math.min(100, Math.max(0, ((now - start) / (due - start)) * 100));
-  const tone = diff < 0 ? "red" : pct > 75 ? "amber" : "emerald";
+  const tone = diff < 0 ? "red" : pct > 75 ? "amber" : "ok";
 
   return (
     <div className="w-40 space-y-1 text-right">
       <div
         className={cn(
           "flex items-center justify-end gap-1 font-mono text-sm font-semibold tabular-nums",
-          tone === "red" && "text-red-700",
+          tone === "red" && "text-primary",
           tone === "amber" && "text-amber-700",
-          tone === "emerald" && "text-emerald-700"
+          tone === "ok" && "text-foreground"
         )}
         aria-label={diff < 0 ? `SLA overdue by ${h} hours ${m} minutes` : `${h} hours ${m} minutes left in SLA`}
       >
@@ -177,7 +178,7 @@ function SlaTimer({ ticket, now }: { ticket: Ticket; now: number }) {
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-muted">
         <div
-          className={cn("h-full rounded-full", tone === "red" ? "bg-red-600" : tone === "amber" ? "bg-amber-500" : "bg-emerald-600")}
+          className={cn("h-full rounded-full", tone === "red" ? "bg-primary" : tone === "amber" ? "bg-amber-500" : "bg-zinc-900 dark:bg-zinc-100")}
           style={{ width: `${diff < 0 ? 100 : pct}%` }}
         />
       </div>

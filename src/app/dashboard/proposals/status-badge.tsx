@@ -1,11 +1,12 @@
 import { Badge } from "@/components/ui/badge";
 import type { ProposalStatus } from "@/lib/types";
+import { TONE } from "@/lib/tones";
 
 const STYLES: Record<ProposalStatus, string> = {
-  draft: "bg-zinc-100 text-zinc-700",
-  sent: "bg-amber-100 text-amber-800",
-  accepted: "bg-emerald-100 text-emerald-800",
-  rejected: "bg-red-100 text-red-700",
+  draft: TONE.neutral,
+  sent: TONE.active,
+  accepted: TONE.done,
+  rejected: TONE.muted,
 };
 
 export function ProposalStatusBadge({ status }: { status: ProposalStatus }) {

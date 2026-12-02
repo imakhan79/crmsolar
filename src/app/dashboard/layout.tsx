@@ -63,7 +63,7 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
                 {ROLE_LABELS[profile.role]} · {isSuperAdmin ? "HQ" : branchName(profile.branch_id)}
               </div>
             </div>
-            <div className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+            <div className="flex size-8 items-center justify-center rounded-full bg-zinc-900 font-heading text-xs font-bold text-primary ring-2 ring-primary/30">
               {initials || "AE"}
             </div>
             <form action={signOut}>

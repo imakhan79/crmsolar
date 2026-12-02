@@ -28,13 +28,14 @@ import { cn } from "@/lib/utils";
 import { EditLeadDialog, LostReasonDialog } from "./lead-dialogs";
 
 const STAGE_ACCENT: Record<LeadStage, string> = {
-  new_inquiry: "border-t-sky-500",
-  site_survey_scheduled: "border-t-indigo-500",
-  survey_completed: "border-t-violet-500",
-  proposal_sent: "border-t-amber-500",
-  negotiation: "border-t-orange-500",
-  closed_won: "border-t-emerald-600",
-  lost: "border-t-zinc-400",
+  // Grey -> black -> brand red as a lead heats up
+  new_inquiry: "border-t-zinc-300",
+  site_survey_scheduled: "border-t-zinc-400",
+  survey_completed: "border-t-zinc-600",
+  proposal_sent: "border-t-zinc-900",
+  negotiation: "border-t-red-400",
+  closed_won: "border-t-primary",
+  lost: "border-t-zinc-300",
 };
 
 export function LeadsBoard({
@@ -329,7 +330,7 @@ function LeadCard({
       </div>
       <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
         <span>{owner ?? "Unassigned"}{showBranch ? ` · ${branchName(lead.branch_id)}` : ""}</span>
-        <span className={cn(age > 7 && !["closed_won", "lost"].includes(lead.stage) && "font-medium text-amber-700")}>
+        <span className={cn(age > 7 && !["closed_won", "lost"].includes(lead.stage) && "font-medium text-primary")}>
           {age}d in stage
         </span>
       </div>
