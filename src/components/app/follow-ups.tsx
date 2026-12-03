@@ -37,7 +37,7 @@ export type Person = { id: string; full_name: string; branch_id: number | null; 
 const PKT_OFFSET_MS = 5 * 3_600_000; // Pakistan has no daylight saving
 
 /** A `datetime-local` value in Pakistan time. */
-function pktLocal(ms: number) {
+export function pktLocal(ms: number) {
   return new Date(ms + PKT_OFFSET_MS).toISOString().slice(0, 16);
 }
 function pktAt(daysAhead: number, hour: number) {

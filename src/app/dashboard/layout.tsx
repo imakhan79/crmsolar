@@ -4,10 +4,11 @@ import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { nowMs } from "@/lib/format";
 import { signOut } from "@/lib/actions/auth";
-import { branchName, ROLE_LABELS } from "@/lib/constants";
+import { branchName, CAN, ROLE_LABELS } from "@/lib/constants";
 import { Logo } from "@/components/app/logo";
 import { SidebarNav } from "@/components/app/sidebar-nav";
 import { MobileNav } from "@/components/app/mobile-nav";
+import { FollowUpReminders } from "@/components/app/follow-up-reminders";
 import { Button } from "@/components/ui/button";
 
 export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
@@ -70,6 +71,7 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur print:hidden">
           <MobileNav isSuperAdmin={isSuperAdmin} dueCount={dueCount ?? 0} />
           <div className="ml-auto flex items-center gap-3">
+            {CAN.followUps.includes(profile.role) && <FollowUpReminders userId={profile.id} />}
             <div className="hidden text-right sm:block">
               <div className="text-sm font-medium leading-tight">{profile.full_name}</div>
               <div className="text-xs text-muted-foreground">

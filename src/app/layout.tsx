@@ -17,7 +17,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         {children}
-        <Toaster richColors position="top-right" />
+        {/* Below the 56px dashboard header so long-lived reminders never cover the bell or sign-out. */}
+        <Toaster richColors position="top-right" offset={{ top: 68, right: 16 }} mobileOffset={{ top: 64 }} />
       </body>
     </html>
   );
