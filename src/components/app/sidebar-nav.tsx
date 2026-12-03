@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useLiveDueCount } from "@/lib/due-count-store";
 import {
   CalendarClock,
   ClipboardCheck,
@@ -38,6 +39,7 @@ export function SidebarNav({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const due = useLiveDueCount(dueCount);
   const items = isSuperAdmin
     ? [
         ...NAV,
@@ -64,15 +66,15 @@ export function SidebarNav({
           >
             <Icon className="size-4" />
             {label}
-            {href === "/dashboard/follow-ups" && dueCount > 0 && (
+            {href === "/dashboard/follow-ups" && due > 0 && (
               <span
-                aria-label={`${dueCount} due`}
+                aria-label={`${due} due`}
                 className={cn(
                   "ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold tabular-nums",
                   active ? "bg-white text-primary" : "bg-sidebar-primary text-sidebar-primary-foreground"
                 )}
               >
-                {dueCount > 99 ? "99+" : dueCount}
+                {due > 99 ? "99+" : due}
               </span>
             )}
           </Link>

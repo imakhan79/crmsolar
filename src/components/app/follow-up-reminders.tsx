@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Bell, BellOff, BellRing, Clock, Phone, X } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, subscribeAsUser } from "@/lib/supabase/client";
+import { setLiveDueCount } from "@/lib/due-count-store";
 import { rescheduleFollowUp } from "@/lib/actions/followups";
 import { KIND_ICON, kindLabel, pktLocal } from "@/components/app/follow-ups";
 import { toastResult } from "@/components/app/toast-result";
@@ -34,6 +35,14 @@ type Reminder = {
 
 const FOLLOW_UPS_HREF = "/dashboard/follow-ups";
 const LOOKAHEAD_MS = 24 * 3_600_000; // reminders cover the next 24 hours
+const FETCH_LIMIT = 200;
+const PKT_OFFSET_MS = 5 * 3_600_000; // Pakistan has no daylight saving
+
+/** End of the current day in Pakistan time, as epoch ms (same rule as the server-rendered badge). */
+function endOfTodayPkt(now: number) {
+  const d = new Date(now + PKT_OFFSET_MS);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - PKT_OFFSET_MS;
+}
 const TICK_MS = 20_000;
 const RELOAD_MS = 5 * 60_000;
 const SNOOZE_MS = 15 * 60_000;
@@ -104,7 +113,7 @@ export function FollowUpReminders({ userId }: { userId: string }) {
       .is("done_at", null)
       .lt("due_at", new Date(Date.now() + LOOKAHEAD_MS).toISOString())
       .order("due_at")
-      .limit(100)
+      .limit(FETCH_LIMIT)
       .then(({ data, error }) => {
         if (error) return;
         if (!loaded.current) {
@@ -125,13 +134,12 @@ export function FollowUpReminders({ userId }: { userId: string }) {
 
     const supabase = createClient();
     let debounce: ReturnType<typeof setTimeout> | undefined;
-    const channel = supabase
-      .channel(`reminders-${userId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "follow_ups" }, () => {
+    const unsubscribe = subscribeAsUser(supabase, () =>
+      supabase.channel(`reminders-${userId}`).on("postgres_changes", { event: "*", schema: "public", table: "follow_ups" }, () => {
         clearTimeout(debounce);
         debounce = setTimeout(load, 500);
       })
-      .subscribe();
+    );
     const reload = setInterval(load, RELOAD_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") {
@@ -144,7 +152,7 @@ export function FollowUpReminders({ userId }: { userId: string }) {
       clearTimeout(debounce);
       clearInterval(reload);
       document.removeEventListener("visibilitychange", onVisible);
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [load, userId]);
 
@@ -225,6 +233,15 @@ export function FollowUpReminders({ userId }: { userId: string }) {
     },
     [router, snooze]
   );
+
+  // Keep the sidebar's "overdue + due today" badge live. If the fetch hit its limit the count could
+  // be short, so leave the server-rendered number in place instead.
+  useEffect(() => {
+    if (!loaded.current || !now) return;
+    const end = endOfTodayPkt(now);
+    setLiveDueCount(items.length >= FETCH_LIMIT ? null : items.filter((r) => new Date(r.due_at).getTime() < end).length);
+  }, [items, now]);
+  useEffect(() => () => setLiveDueCount(null), []);
 
   // Fire reminders whose time has come.
   useEffect(() => {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, subscribeAsUser } from "@/lib/supabase/client";
 
 /**
  * Subscribes to Postgres changes on a table and refreshes server components.
@@ -21,17 +21,16 @@ export function useRealtimeRefresh(
   useEffect(() => {
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const channel = supabase
-      .channel(`rt-${table}`)
-      .on("postgres_changes", { event: "*", schema: "public", table }, (payload) => {
+    const unsubscribe = subscribeAsUser(supabase, () =>
+      supabase.channel(`rt-${table}`).on("postgres_changes", { event: "*", schema: "public", table }, (payload) => {
         handler.current?.(payload as never);
         clearTimeout(timer);
         timer = setTimeout(() => router.refresh(), 400);
       })
-      .subscribe();
+    );
     return () => {
       clearTimeout(timer);
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [table, router]);
 }
