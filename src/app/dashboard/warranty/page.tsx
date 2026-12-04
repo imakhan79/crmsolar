@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -6,6 +7,7 @@ import { branchName, CAN } from "@/lib/constants";
 import { daysUntil, formatDate, nowMs } from "@/lib/format";
 import type { EquipmentType } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { TableSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -14,14 +16,28 @@ import { WarrantySearch } from "./warranty-search";
 import { RegisterEquipmentDialog } from "./register-dialog";
 import { TONE } from "@/lib/tones";
 
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Warranty Vault" };
+
+// The title and a skeleton are part of the prefetched shell, so they show the moment a link is
+// clicked; the live, per-user (RLS-filtered) data streams in behind Suspense.
+export default function WarrantyPage(props: PageProps<"/dashboard/warranty">) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <PageHeader title="Equipment Serial & Warranty Vault" description="Loading…" />
+          <TableSkeleton />
+        </>
+      }
+    >
+      <WarrantyContent {...props} />
+    </Suspense>
+  );
+}
 
 const TYPE_LABEL: Record<EquipmentType, string> = { panel: "Panel", inverter: "Inverter", battery: "Battery" };
 
-export default async function WarrantyPage({ searchParams }: PageProps<"/dashboard/warranty">) {
+async function WarrantyContent({ searchParams }: PageProps<"/dashboard/warranty">) {
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);

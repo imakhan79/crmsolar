@@ -1,18 +1,34 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { branchName } from "@/lib/constants";
 import type { Project } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { CardListSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { ProjectTracker } from "./project-tracker";
 
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Installation & Net Metering" };
 
-export default async function ProjectsPage({ searchParams }: PageProps<"/dashboard/projects">) {
+// The title and a skeleton are part of the prefetched shell, so they show the moment a link is
+// clicked; the live, per-user (RLS-filtered) data streams in behind Suspense.
+export default function ProjectsPage(props: PageProps<"/dashboard/projects">) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <PageHeader title="Installation & Net Metering Tracker" description="Loading…" />
+          <CardListSkeleton />
+        </>
+      }
+    >
+      <ProjectsContent {...props} />
+    </Suspense>
+  );
+}
+
+async function ProjectsContent({ searchParams }: PageProps<"/dashboard/projects">) {
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);

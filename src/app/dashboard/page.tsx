@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { AlertTriangle, Banknote, Clock, Gauge, Headset, Zap } from "lucide-react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
@@ -16,19 +17,50 @@ import {
 import { daysSince, formatNumber, formatPKRCompact, nowMs } from "@/lib/format";
 import type { LeadStage, NetMeteringStage, TicketCategory } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { Bone } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CapacityChart, FunnelChart } from "./dashboard-charts";
 
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Dashboard" };
 
 const OPEN_STAGES: LeadStage[] = ["new_inquiry", "site_survey_scheduled", "survey_completed", "proposal_sent", "negotiation"];
 
-export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
+// The title and a skeleton are part of the prefetched shell, so they show the moment a link is
+// clicked; the live, per-user (RLS-filtered) figures stream in behind Suspense.
+export default function DashboardPage(props: PageProps<"/dashboard">) {
+  return (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <DashboardContent {...props} />
+    </Suspense>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <>
+      <PageHeader title="Executive & Regional Dashboard" description="Loading…" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Loading dashboard">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Card key={i}>
+            <CardContent className="space-y-2">
+              <Bone className="h-4 w-24" />
+              <Bone className="h-7 w-32" />
+              <Bone className="h-3 w-40" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-5">
+        <Card className="xl:col-span-3"><CardContent><Bone className="h-72 w-full" /></CardContent></Card>
+        <Card className="xl:col-span-2"><CardContent><Bone className="h-72 w-full" /></CardContent></Card>
+      </div>
+    </>
+  );
+}
+
+async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);

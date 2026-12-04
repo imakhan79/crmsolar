@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -13,13 +14,43 @@ import { buttonVariants } from "@/components/ui/button";
 import { ProposalStatusBadge } from "../status-badge";
 import { ProposalActions } from "./proposal-actions";
 import { WhatsAppButton } from "@/components/app/whatsapp-button";
-
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
+import { Bone } from "@/components/app/skeletons";
 
 export const metadata: Metadata = { title: "Quotation" };
 
-export default async function ProposalPage({ params }: PageProps<"/dashboard/proposals/[id]">) {
+// The back link and a quotation skeleton are part of the prefetched shell, so they show the moment
+// a link is clicked; the proposal itself (RLS-filtered) streams in behind Suspense.
+export default function ProposalPage(props: PageProps<"/dashboard/proposals/[id]">) {
+  return (
+    <Suspense fallback={<QuotationSkeleton />}>
+      <ProposalContent {...props} />
+    </Suspense>
+  );
+}
+
+function QuotationSkeleton() {
+  return (
+    <div className="mx-auto max-w-4xl space-y-4" aria-busy="true" aria-label="Loading quotation">
+      <Link href="/dashboard/proposals" className={buttonVariants({ variant: "ghost" })}>
+        <ArrowLeft /> All proposals
+      </Link>
+      <div className="space-y-6 rounded-xl border bg-card p-8">
+        <div className="flex justify-between gap-4 border-b-4 border-primary pb-4">
+          <Bone className="h-12 w-40" />
+          <Bone className="h-12 w-32" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Bone className="h-20" />
+          <Bone className="h-20" />
+        </div>
+        <Bone className="h-16" />
+        <Bone className="h-56" />
+      </div>
+    </div>
+  );
+}
+
+async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]">) {
   const { id } = await params;
   const profile = await requireProfile();
   const supabase = await createClient();

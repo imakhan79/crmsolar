@@ -1,20 +1,36 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { nowMs } from "@/lib/format";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { branchName, CAN } from "@/lib/constants";
 import type { Ticket } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { CardListSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { SupportDesk } from "./support-desk";
 import { NewTicketDialog } from "./new-ticket-dialog";
 
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
-
 export const metadata: Metadata = { title: "O&M Support Desk" };
 
-export default async function SupportPage({ searchParams }: PageProps<"/dashboard/support">) {
+// The title and a skeleton are part of the prefetched shell, so they show the moment a link is
+// clicked; the live, per-user (RLS-filtered) data streams in behind Suspense.
+export default function SupportPage(props: PageProps<"/dashboard/support">) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <PageHeader title="O&M Support & SLA Desk" description="Loading…" />
+          <CardListSkeleton />
+        </>
+      }
+    >
+      <SupportContent {...props} />
+    </Suspense>
+  );
+}
+
+async function SupportContent({ searchParams }: PageProps<"/dashboard/support">) {
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);

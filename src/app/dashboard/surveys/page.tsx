@@ -1,19 +1,35 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { branchName, CAN } from "@/lib/constants";
 import type { SiteSurvey } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { CardListSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { ScheduleSurveyDialog } from "./schedule-survey-dialog";
 import { SurveyList, type SurveyRow } from "./survey-list";
 
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Site Surveys" };
 
-export default async function SurveysPage({ searchParams }: PageProps<"/dashboard/surveys">) {
+// The title and a skeleton are part of the prefetched shell, so they show the moment a link is
+// clicked; the live, per-user (RLS-filtered) data streams in behind Suspense.
+export default function SurveysPage(props: PageProps<"/dashboard/surveys">) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <PageHeader title="Site Survey & Engineering" description="Loading…" />
+          <CardListSkeleton />
+        </>
+      }
+    >
+      <SurveysContent {...props} />
+    </Suspense>
+  );
+}
+
+async function SurveysContent({ searchParams }: PageProps<"/dashboard/surveys">) {
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);

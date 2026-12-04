@@ -1,18 +1,34 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { branchName, CAN } from "@/lib/constants";
 import type { Equipment } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { CardListSkeleton } from "@/components/app/skeletons";
 import { ProposalBuilder } from "./proposal-builder";
-
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
 
 export const metadata: Metadata = { title: "New proposal" };
 
-export default async function NewProposalPage({ searchParams }: PageProps<"/dashboard/proposals/new">) {
+// The title and a skeleton are part of the prefetched shell, so they show the moment a link is
+// clicked; the live, per-user (RLS-filtered) data streams in behind Suspense.
+export default function NewProposalPage(props: PageProps<"/dashboard/proposals/new">) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <PageHeader title="Smart Solar Sizing & BOQ" description="Size from the monthly bill, choose Tier-1 equipment, and issue an AE Power quotation." />
+          <CardListSkeleton cards={2} />
+        </>
+      }
+    >
+      <NewProposalContent {...props} />
+    </Suspense>
+  );
+}
+
+async function NewProposalContent({ searchParams }: PageProps<"/dashboard/proposals/new">) {
   const profile = await requireProfile();
   if (!CAN.editProposals.includes(profile.role)) redirect("/dashboard/proposals");
   const sp = await searchParams;

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
@@ -6,18 +7,33 @@ import { createClient } from "@/lib/supabase/server";
 import { branchName, CAN } from "@/lib/constants";
 import { formatDate, formatNumber, formatPKR } from "@/lib/format";
 import { PageHeader } from "@/components/app/page-header";
+import { TableSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ProposalStatusBadge } from "./status-badge";
 
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Proposals & BOQ" };
 
-export default async function ProposalsPage({ searchParams }: PageProps<"/dashboard/proposals">) {
+// The title and a skeleton are part of the prefetched shell, so they show the moment a link is
+// clicked; the live, per-user (RLS-filtered) data streams in behind Suspense.
+export default function ProposalsPage(props: PageProps<"/dashboard/proposals">) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <PageHeader title="Smart Sizing & BOQ Proposals" description="Loading…" />
+          <TableSkeleton />
+        </>
+      }
+    >
+      <ProposalsContent {...props} />
+    </Suspense>
+  );
+}
+
+async function ProposalsContent({ searchParams }: PageProps<"/dashboard/proposals">) {
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);

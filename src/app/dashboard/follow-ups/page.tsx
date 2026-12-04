@@ -1,20 +1,36 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { branchName, CAN } from "@/lib/constants";
 import type { FollowUp, LeadStage } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { CardListSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { cn } from "@/lib/utils";
 import { FollowUpList, type FollowUpItem } from "./follow-up-list";
 
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Follow-ups" };
 
-export default async function FollowUpsPage({ searchParams }: PageProps<"/dashboard/follow-ups">) {
+// The title and a skeleton are part of the prefetched shell, so they show the moment a link is
+// clicked; the live, per-user (RLS-filtered) data streams in behind Suspense.
+export default function FollowUpsPage(props: PageProps<"/dashboard/follow-ups">) {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <PageHeader title="Follow-ups" description="Loading…" />
+          <CardListSkeleton cards={6} />
+        </>
+      }
+    >
+      <FollowUpsContent {...props} />
+    </Suspense>
+  );
+}
+
+async function FollowUpsContent({ searchParams }: PageProps<"/dashboard/follow-ups">) {
   const profile = await requireProfile();
   const sp = await searchParams;
   const isManager = profile.role === "super_admin" || profile.role === "branch_manager";
