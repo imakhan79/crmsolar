@@ -4,14 +4,13 @@ import type { ActionResult, AppRole, Profile } from "@/lib/types";
 
 export async function getActor() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { supabase, profile: null as Profile | null };
+  const { data: auth } = await supabase.auth.getClaims();
+  const userId = auth?.claims.sub;
+  if (!userId) return { supabase, profile: null as Profile | null };
   const { data } = await supabase
     .from("profiles")
     .select("id, full_name, email, phone, role, branch_id, is_active")
-    .eq("id", user.id)
+    .eq("id", userId)
     .single();
   return { supabase, profile: (data as Profile | null) ?? null };
 }

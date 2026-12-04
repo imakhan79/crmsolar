@@ -12,15 +12,16 @@ export const requireProfile = cache(async (): Promise<Profile> => {
   // after this (pages computing "days in stage", SLA timers) needs a real "now".
   await connection();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  // Verified locally against the signing keys (no Auth server round trip); the profile
+  // query below still enforces is_active on every request.
+  const { data: auth } = await supabase.auth.getClaims();
+  const userId = auth?.claims.sub;
+  if (!userId) redirect("/login");
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, full_name, email, phone, role, branch_id, is_active")
-    .eq("id", user.id)
+    .eq("id", userId)
     .single();
 
   if (!profile || !profile.is_active) redirect("/login?error=inactive");

@@ -22,10 +22,11 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  // Do not run code between createServerClient and getUser().
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Do not run code between createServerClient and getClaims().
+  // getClaims() refreshes an expired session and verifies the JWT against the project's
+  // published signing keys locally, so the proxy no longer calls the Auth server per request.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims ?? null;
 
   const path = request.nextUrl.pathname;
 
