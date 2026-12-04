@@ -25,9 +25,11 @@ Role rules live in the database (`003_hardening.sql`), not only in server action
 - accepting a proposal wins the lead and opens the project atomically; won leads cannot be deleted
 - SLA deadlines always derived from creation time + priority
 - same-branch links for leads, surveys, proposals, projects, tickets and assignees
-- self-registered accounts start **inactive**; super admins create staff from Team & Roles
+- staff can sign up at `/signup`; they must confirm their email, and the account stays **inactive** until a super admin assigns a branch and switches it on in Team & Roles (super admins can also create staff there directly)
 
-**Before go-live:** disable sign-ups (Supabase → Authentication → Sign In / Providers), set `DISABLE_DEMO_LOGIN=1` on Vercel, and delete or re-password the `002_demo_users.sql` accounts.
+**Sign-up email setup (Supabase → Authentication):** under URL Configuration set the Site URL to the production URL and add `https://<your-domain>/auth/confirm` (and `http://localhost:3000/auth/confirm` for local work) to Redirect URLs; under Emails configure custom SMTP, because Supabase's built-in mailer only delivers to members of your Supabase team and only a few emails per hour.
+
+**Before go-live:** set `DISABLE_DEMO_LOGIN=1` on Vercel, and delete or re-password the `002_demo_users.sql` accounts.
 
 ## Setup
 ```bash

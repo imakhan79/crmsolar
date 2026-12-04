@@ -19,6 +19,7 @@ export default async function TeamPage() {
   const { data } = await supabase
     .from("profiles")
     .select("id, full_name, email, phone, role, branch_id, is_active")
+    .order("is_active") // sign-ups awaiting approval first
     .order("branch_id", { nullsFirst: true })
     .order("full_name");
 
@@ -26,7 +27,7 @@ export default async function TeamPage() {
     <>
       <PageHeader
         title="Team & Roles"
-        description="Add staff logins, assign roles and branches, or deactivate leavers."
+        description="Add staff logins, approve sign-ups (assign a branch, then switch Active on), or deactivate leavers."
       >
         <AddStaffDialog />
       </PageHeader>

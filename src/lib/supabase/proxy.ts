@@ -36,7 +36,9 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (user && path === "/login") {
+  // Signed-in users skip the auth pages, except an inactive user bounced back from the
+  // dashboard (/login?error=inactive): redirecting them would loop.
+  if (user && (path === "/signup" || (path === "/login" && !request.nextUrl.searchParams.has("error")))) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";

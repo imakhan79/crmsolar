@@ -32,7 +32,15 @@ export function TeamTable({ members, currentUserId }: { members: Profile[]; curr
             const self = m.id === currentUserId;
             return (
               <TableRow key={m.id}>
-                <TableCell className="font-medium">{m.full_name}{self && <span className="ml-1 text-xs text-muted-foreground">(you)</span>}</TableCell>
+                <TableCell className="font-medium">
+                  {m.full_name}
+                  {self && <span className="ml-1 text-xs text-muted-foreground">(you)</span>}
+                  {!m.is_active && m.branch_id == null && m.role !== "super_admin" && (
+                    <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                      Awaiting approval
+                    </span>
+                  )}
+                </TableCell>
                 <TableCell className="text-sm">{m.email}</TableCell>
                 <TableCell>
                   <NativeSelect

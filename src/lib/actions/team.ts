@@ -17,6 +17,14 @@ export async function updateMember(
   if (id === profile!.id && (patch.role && patch.role !== "super_admin" || patch.is_active === false))
     return { ok: false, error: "You cannot demote or deactivate yourself." };
 
+  if (patch.is_active === true) {
+    // Branch-scoped roles see nothing without a branch, so approve sign-ups only once one is set.
+    const { data: member } = await supabase.from("profiles").select("role, branch_id").eq("id", id).single();
+    const role = patch.role ?? member?.role;
+    const branch = "branch_id" in patch ? patch.branch_id : member?.branch_id;
+    if (role !== "super_admin" && branch == null) return { ok: false, error: "Assign a branch before activating this account." };
+  }
+
   const clean: { role?: AppRole; branch_id?: number | null; is_active?: boolean } = {};
   if (patch.role) clean.role = patch.role;
   if ("branch_id" in patch) clean.branch_id = patch.branch_id ?? null;
