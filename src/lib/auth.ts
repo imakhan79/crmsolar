@@ -39,6 +39,11 @@ export function hasRole(profile: Pick<Profile, "role">, roles: AppRole[]) {
  */
 export function resolveBranchFilter(profile: Profile, requested?: string | string[]): number | null {
   if (profile.role !== "super_admin") return profile.branch_id;
+  return branchFromCode(requested);
+}
+
+/** Branch id for a ?branch= code (LHR, ISB, GRW, KHI), or null for none/unknown. */
+export function branchFromCode(requested?: string | string[]): number | null {
   const code = Array.isArray(requested) ? requested[0] : requested;
   const map: Record<string, number> = { LHR: 1, ISB: 2, GRW: 3, KHI: 4 };
   return code && map[code] ? map[code] : null;

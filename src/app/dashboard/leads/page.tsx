@@ -1,33 +1,98 @@
 import type { Metadata } from "next";
-import { requireProfile, resolveBranchFilter } from "@/lib/auth";
+import { Suspense } from "react";
+import { branchFromCode, requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { branchName, CAN } from "@/lib/constants";
+import { branchName, CAN, LEAD_STAGES } from "@/lib/constants";
 import type { FollowUpKind, Lead } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { LeadsBoard } from "./leads-board";
 import { NewLeadDialog } from "./new-lead-dialog";
 
-// Live, per-user CRM data (RLS-filtered): loads per request, not prerendered for instant navigation.
-export const instant = false;
-
 export const metadata: Metadata = { title: "Leads & Pipeline" };
 
-export default async function LeadsPage({ searchParams }: PageProps<"/dashboard/leads">) {
-  const profile = await requireProfile();
-  const sp = await searchParams;
-  const branchId = resolveBranchFilter(profile, sp.branch);
-  const supabase = await createClient();
+type SearchParams = PageProps<"/dashboard/leads">["searchParams"];
 
+// The title and a board skeleton render the moment a link is clicked (they are part of the
+// prefetched App Shell); everything that needs the user or live data streams in behind Suspense.
+export default function LeadsPage({ searchParams }: PageProps<"/dashboard/leads">) {
+  return (
+    <>
+      <PageHeader
+        title="Lead & Sales Pipeline"
+        description={
+          <>
+            <Suspense fallback="Loading…">
+              <BranchLabel searchParams={searchParams} />
+            </Suspense>{" "}
+            · drag cards between stages · proposals win leads
+          </>
+        }
+      >
+        <Suspense>
+          <HeaderActions searchParams={searchParams} />
+        </Suspense>
+      </PageHeader>
+      <Suspense fallback={<BoardSkeleton />}>
+        <LeadsContent searchParams={searchParams} />
+      </Suspense>
+    </>
+  );
+}
+
+async function BranchLabel({ searchParams }: { searchParams: SearchParams }) {
+  const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
+  const branchId = resolveBranchFilter(profile, sp.branch);
+  return branchId ? branchName(branchId) : "All branches";
+}
+
+async function HeaderActions({ searchParams }: { searchParams: SearchParams }) {
+  const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
+  const branchId = resolveBranchFilter(profile, sp.branch);
+  return (
+    <>
+      {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
+      {CAN.editLeads.includes(profile.role) && (
+        <NewLeadDialog isSuperAdmin={profile.role === "super_admin"} defaultBranchId={branchId ?? profile.branch_id} />
+      )}
+    </>
+  );
+}
+
+async function fetchLeadData(branchId: number | null) {
+  const supabase = await createClient();
   let q = supabase.from("leads").select("*").order("stage_changed_at", { ascending: false });
   if (branchId) q = q.eq("branch_id", branchId);
-  let fq = supabase.from("follow_ups").select("lead_id, kind, due_at").is("done_at", null).order("due_at");
+  let fq = supabase.from("follow_ups").select("lead_id, branch_id, kind, due_at").is("done_at", null).order("due_at");
   if (branchId) fq = fq.eq("branch_id", branchId);
   const [{ data: leads }, { data: people }, { data: openFollowUps }] = await Promise.all([
     q,
     supabase.from("profiles").select("id, full_name, branch_id, role, is_active"),
     fq,
   ]);
+  return { leads, people, openFollowUps };
+}
+
+async function LeadsContent({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await searchParams;
+  // Start the queries alongside the profile lookup instead of after it. Only a super admin's
+  // ?branch= changes the filter; everyone else is pinned to their own branch (RLS enforces it too).
+  const requested = branchFromCode(sp.branch);
+  const [profile, early] = await Promise.all([requireProfile(), fetchLeadData(requested)]);
+  const branchId = resolveBranchFilter(profile, sp.branch);
+  let data = early;
+  if (branchId !== requested) {
+    data =
+      requested === null && branchId !== null
+        ? // Unfiltered early read: keep the user's branch, exactly what .eq("branch_id") would return.
+          {
+            ...early,
+            leads: (early.leads ?? []).filter((l) => l.branch_id === branchId),
+            openFollowUps: (early.openFollowUps ?? []).filter((f) => f.branch_id === branchId),
+          }
+        : await fetchLeadData(branchId); // non-admin with a foreign ?branch= in the URL (rare)
+  }
+  const { leads, people, openFollowUps } = data;
 
   const names = Object.fromEntries((people ?? []).map((p) => [p.id, p.full_name]));
   // Earliest open follow-up per lead (rows are sorted by due date).
@@ -39,29 +104,36 @@ export default async function LeadsPage({ searchParams }: PageProps<"/dashboard/
   const canEdit = CAN.editLeads.includes(profile.role) || profile.role === "engineer";
 
   return (
-    <>
-      <PageHeader
-        title="Lead & Sales Pipeline"
-        description={`${branchId ? branchName(branchId) : "All branches"} · drag cards between stages · proposals win leads`}
-      >
-        {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
-        {CAN.editLeads.includes(profile.role) && (
-          <NewLeadDialog isSuperAdmin={profile.role === "super_admin"} defaultBranchId={branchId ?? profile.branch_id} />
-        )}
-      </PageHeader>
-      <LeadsBoard
-        initialLeads={(leads ?? []) as Lead[]}
-        names={names}
-        canEdit={canEdit}
-        canEditDetails={CAN.editLeads.includes(profile.role)}
-        canDelete={profile.role === "super_admin" || profile.role === "branch_manager"}
-        showBranch={!branchId}
-        nextFollowUp={nextFollowUp}
-        canFollowUp={CAN.followUps.includes(profile.role)}
-        staff={staff}
-        currentUserId={profile.id}
-        agentName={profile.full_name}
-      />
-    </>
+    <LeadsBoard
+      initialLeads={(leads ?? []) as Lead[]}
+      names={names}
+      canEdit={canEdit}
+      canEditDetails={CAN.editLeads.includes(profile.role)}
+      canDelete={profile.role === "super_admin" || profile.role === "branch_manager"}
+      showBranch={!branchId}
+      nextFollowUp={nextFollowUp}
+      canFollowUp={CAN.followUps.includes(profile.role)}
+      staff={staff}
+      currentUserId={profile.id}
+      agentName={profile.full_name}
+    />
+  );
+}
+
+function BoardSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading leads">
+      <div className="h-8 w-full max-w-xs animate-pulse rounded-lg bg-muted" />
+      <div className="flex gap-3 overflow-hidden pb-4">
+        {LEAD_STAGES.map((s, i) => (
+          <section key={s.value} className="flex w-72 shrink-0 flex-col gap-2 rounded-xl border border-t-4 bg-muted/40 p-3">
+            <div className="text-sm font-semibold text-muted-foreground">{s.label}</div>
+            {Array.from({ length: i < 3 ? 2 : 1 }, (_, j) => (
+              <div key={j} className="h-20 animate-pulse rounded-lg bg-background/80" />
+            ))}
+          </section>
+        ))}
+      </div>
+    </div>
   );
 }
