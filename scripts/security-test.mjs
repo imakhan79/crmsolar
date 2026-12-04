@@ -141,6 +141,19 @@ await q("manager deletes dispatched order", "lhr.manager", n("delete from sales_
 const t2 = await q("support logs ticket by serial (brand)", "lhr.support", "insert into tickets(branch_id,customer_name,category,unit_id) select 1,'Audit Dealer','fusionsolar_alarm',id from equipment_units where serial_no='AUD-S-1' returning brand, ticket_no", [], (r) => r.brand === "ae_solar" && r.ticket_no.startsWith("AES-T-"));
 void t2;
 
+console.log("--- lead to account (009)");
+const tl = await q("sales creates trade lead", "lhr.sales", "insert into leads(branch_id,customer_name,phone,disco,brand,city,assigned_to) values(1,'Convert Me','0301','LESCO','ae_solar','Lahore',auth.uid()) returning id", [], (r) => !!r.id);
+await q("support agent converts lead", "lhr.support", "select public.convert_lead_to_account($1) id", [tl.id], "deny");
+await q("KHI manager converts LHR lead", "khi.manager", "select public.convert_lead_to_account($1) id", [tl.id], "deny");
+const ca = await q("sales converts lead", "lhr.sales", "select public.convert_lead_to_account($1,'installer','Convert Traders','Mr Convert') id", [tl.id], (r) => !!r.id);
+await q("   account copies lead + links back", "lhr.sales", "select name, kind, contact_person, city, brand, branch_id, lead_id = $2 linked, assigned_to = auth.uid() mine from accounts where id=$1", [ca.id, tl.id], (r) => r.name === "Convert Traders" && r.kind === "installer" && r.city === "Lahore" && r.brand === "ae_solar" && r.linked === true && r.mine === true);
+await q("   lead is now closed_won", "lhr.sales", "select stage from leads where id=$1", [tl.id], (r) => r.stage === "closed_won");
+await q("convert the same lead twice", "lhr.sales", "select public.convert_lead_to_account($1) id", [tl.id], "deny");
+await q("manager deletes converted lead", "lhr.manager", n("delete from leads where id=$1"), [tl.id], "deny");
+const lost = await q("sales loses a lead", "lhr.sales", "insert into leads(branch_id,customer_name,phone,disco,assigned_to) values(1,'Gone','0302','LESCO',auth.uid()) returning id", [], (r) => !!r.id);
+await q("   mark it lost", "lhr.sales", "update leads set stage='lost', lost_reason='price' where id=$1 returning stage", [lost.id], (r) => r.stage === "lost");
+await q("convert a lost lead", "lhr.sales", "select public.convert_lead_to_account($1) id", [lost.id], "deny");
+
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 await c.query("rollback");
 await c.end();

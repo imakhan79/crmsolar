@@ -12,7 +12,8 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
-import { CalendarClock, CalendarPlus, LayoutGrid, List, Pencil, Phone, Search, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Building2, CalendarClock, CalendarPlus, LayoutGrid, List, Pencil, Phone, Search, Trash2 } from "lucide-react";
 import { deleteLead, updateLeadStage } from "@/lib/actions/leads";
 import { branchName, LEAD_STAGES, leadStageLabel } from "@/lib/constants";
 import { daysSince, formatDateTime, formatPKR, formatPKRCompact } from "@/lib/format";
@@ -28,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { EditLeadDialog, LostReasonDialog } from "./lead-dialogs";
+import { ConvertLeadDialog, EditLeadDialog, LostReasonDialog } from "./lead-dialogs";
 
 const STAGE_ACCENT: Record<LeadStage, string> = {
   // Grey -> black -> brand red as a lead heats up
@@ -54,6 +55,8 @@ export function LeadsBoard({
   staff,
   currentUserId,
   agentName,
+  accountByLead,
+  canConvert,
 }: {
   initialLeads: Lead[];
   names: Record<string, string>;
@@ -68,6 +71,9 @@ export function LeadsBoard({
   staff: Person[];
   currentUserId: string;
   agentName: string;
+  /** Lead id -> trade account it was converted to. */
+  accountByLead: Record<string, string>;
+  canConvert: boolean;
 }) {
   // Local optimistic overrides on top of server data (server data refreshes via realtime).
   const [overrides, setOverrides] = useState<Record<string, LeadStage>>({});
@@ -77,6 +83,7 @@ export function LeadsBoard({
   const [editing, setEditing] = useState<Lead | null>(null);
   const [losing, setLosing] = useState<Lead | null>(null);
   const [activity, setActivity] = useState<Lead | null>(null);
+  const [converting, setConverting] = useState<Lead | null>(null);
   const [now] = useState(() => Date.now());
 
   useRealtimeRefresh("leads", () => setOverrides({}));
@@ -100,7 +107,7 @@ export function LeadsBoard({
     const current = leads.find((l) => l.id === id);
     if (!current || current.stage === stage) return;
     if (stage === "closed_won") {
-      toastResult({ ok: false, error: "Leads are won by accepting a proposal. Open the proposal and click Accept." });
+      toastResult({ ok: false, error: "Leads are won by accepting a proposal, or by converting them to a dealer account." });
       return;
     }
     if (stage === "lost") {
@@ -172,6 +179,8 @@ export function LeadsBoard({
                       onFollowUps={() => setActivity(l)}
                       agentName={agentName}
                       logWhatsApp={canFollowUp}
+                      accountId={accountByLead[l.id]}
+                      onConvert={canConvert && canBeConverted(l, accountByLead) ? () => setConverting(l) : undefined}
                     />
                   ))}
                 </Column>
@@ -253,6 +262,15 @@ export function LeadsBoard({
                         <Button variant="ghost" size="icon-sm" aria-label={`Follow-ups for ${l.customer_name}`} onClick={() => setActivity(l)}>
                           <CalendarClock />
                         </Button>
+                        {accountByLead[l.id] ? (
+                          <AccountLink accountId={accountByLead[l.id]} name={l.customer_name} />
+                        ) : (
+                          canConvert && canBeConverted(l, accountByLead) && (
+                            <Button variant="ghost" size="icon-sm" aria-label={`Convert ${l.customer_name} to a dealer account`} title="Convert to dealer account" onClick={() => setConverting(l)}>
+                              <Building2 />
+                            </Button>
+                          )
+                        )}
                         {canEditDetails && (
                           <Button variant="ghost" size="icon-sm" aria-label={`Edit ${l.customer_name}`} onClick={() => setEditing(l)}>
                             <Pencil />
@@ -268,6 +286,7 @@ export function LeadsBoard({
         </div>
       )}
       <EditLeadDialog lead={editing} onClose={() => setEditing(null)} />
+      <ConvertLeadDialog lead={converting} onClose={() => setConverting(null)} />
       <LeadActivityDialog
         lead={activity}
         onClose={() => setActivity(null)}
@@ -335,6 +354,8 @@ function LeadCard({
   onFollowUps,
   agentName,
   logWhatsApp,
+  accountId,
+  onConvert,
 }: {
   lead: Lead;
   owner?: string;
@@ -347,6 +368,8 @@ function LeadCard({
   onFollowUps: () => void;
   agentName: string;
   logWhatsApp: boolean;
+  accountId?: string;
+  onConvert?: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: lead.id, disabled: !draggable });
   const age = daysSince(lead.stage_changed_at);
@@ -373,6 +396,23 @@ function LeadCard({
             leadId={logWhatsApp ? lead.id : undefined}
             vars={{ name: lead.customer_name, agent: agentName, brand: lead.brand }}
           />
+          {accountId ? (
+            <AccountLink accountId={accountId} name={lead.customer_name} compact />
+          ) : (
+            onConvert && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Convert ${lead.customer_name} to a dealer account`}
+                title="Convert to dealer account"
+                onPointerDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+                onClick={onConvert}
+              >
+                <Building2 />
+              </Button>
+            )
+          )}
           {onEdit && (
             <Button
               variant="ghost"
@@ -474,5 +514,28 @@ function DeleteButton({ id, name }: { id: string; name: string }) {
       </Button>
       <Button variant="ghost" size="xs" onClick={() => setConfirming(false)}>Cancel</Button>
     </div>
+  );
+}
+
+/** Open leads that aren't won by proposal yet can become a trade account. */
+function canBeConverted(lead: Lead, accountByLead: Record<string, string>) {
+  return !accountByLead[lead.id] && lead.stage !== "lost" && lead.stage !== "closed_won";
+}
+
+/** Converted lead: jump to its account's orders. */
+function AccountLink({ accountId, name, compact }: { accountId: string; name: string; compact?: boolean }) {
+  return (
+    <Link
+      href={`/dashboard/orders?account=${accountId}`}
+      aria-label={`Orders for ${name}'s account`}
+      title="Converted to a dealer account: view orders"
+      onPointerDown={(e) => e.stopPropagation()}
+      className={cn(
+        "inline-flex items-center justify-center rounded-md text-green-700 hover:bg-muted",
+        compact ? "size-6 [&_svg]:size-3.5" : "size-7 [&_svg]:size-4"
+      )}
+    >
+      <Building2 />
+    </Link>
   );
 }

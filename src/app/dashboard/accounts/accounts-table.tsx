@@ -86,6 +86,7 @@ export function AccountsTable({
                       {labelOf(ACCOUNT_KINDS, a.kind)}
                       {a.city ? ` · ${a.city}` : ""}
                       {a.ntn ? ` · NTN ${a.ntn}` : ""}
+                      {a.lead_id ? " · from a lead" : ""}
                     </div>
                   </TableCell>
                   {showBrand && <TableCell><BrandBadge brand={a.brand} /></TableCell>}

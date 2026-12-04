@@ -259,6 +259,8 @@ export interface Account {
   notes: string | null;
   assigned_to: string | null;
   is_active: boolean;
+  /** The lead this account was converted from, if any. */
+  lead_id: string | null;
   created_at: string;
 }
 

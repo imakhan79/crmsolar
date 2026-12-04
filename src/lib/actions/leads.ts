@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { CAN, CONNECTION_TYPES, DISCOS, isBrand, LEAD_STAGES } from "@/lib/constants";
-import type { ActionResult, Brand, ConnectionType, Disco, LeadStage } from "@/lib/types";
+import { ACCOUNT_KINDS, CAN, CONNECTION_TYPES, DISCOS, isBrand, LEAD_STAGES } from "@/lib/constants";
+import type { AccountKind, ActionResult, Brand, ConnectionType, Disco, LeadStage } from "@/lib/types";
 import { branchFor, dbError, deny, getActor, num, str } from "./_shared";
 
 function revalidate() {
@@ -108,7 +108,7 @@ export async function updateLeadStage(id: string, stage: LeadStage, lostReason?:
   if (denied) return denied;
   if (!LEAD_STAGES.some((s) => s.value === stage)) return { ok: false, error: "Invalid stage" };
   if (stage === "closed_won")
-    return { ok: false, error: "A lead is won by accepting its proposal (Proposals → open → Accept)." };
+    return { ok: false, error: "A lead is won by accepting its proposal, or by converting it to a dealer account." };
   const reason = lostReason?.trim();
   if (stage === "lost" && !reason) return { ok: false, error: "Give a reason for losing this lead." };
 
@@ -156,4 +156,25 @@ export async function deleteLead(id: string): Promise<ActionResult> {
   if (!data?.length) return { ok: false, error: "Lead not found or not deletable." };
   revalidate();
   return { ok: true, message: "Lead deleted" };
+}
+
+/** Creates a trade account from the lead and marks the lead won (one database transaction). */
+export async function convertLeadToAccount(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const { supabase, profile } = await getActor();
+  const denied = deny(profile, CAN.trade);
+  if (denied) return denied;
+  const lead_id = str(formData.get("lead_id"));
+  const kind = (str(formData.get("kind")) ?? "dealer") as AccountKind;
+  if (!lead_id) return { ok: false, error: "Missing lead id" };
+  if (!ACCOUNT_KINDS.some((k) => k.value === kind)) return { ok: false, error: "Select an account type." };
+
+  const { data, error } = await supabase.rpc("convert_lead_to_account", {
+    p_lead_id: lead_id,
+    p_kind: kind,
+    p_name: str(formData.get("name")),
+    p_contact_person: str(formData.get("contact_person")),
+  });
+  if (error) return dbError(error);
+  revalidatePath("/dashboard", "layout");
+  return { ok: true, id: data as string, message: "Account created · lead won" };
 }

@@ -74,12 +74,14 @@ async function fetchLeadData(branchId: number | null, brand: Brand | null) {
   if (brand) q = q.eq("brand", brand);
   let fq = supabase.from("follow_ups").select("lead_id, branch_id, kind, due_at").is("done_at", null).order("due_at");
   if (branchId) fq = fq.eq("branch_id", branchId);
-  const [{ data: leads }, { data: people }, { data: openFollowUps }] = await Promise.all([
+  const [{ data: leads }, { data: people }, { data: openFollowUps }, { data: converted }] = await Promise.all([
     q,
     supabase.from("profiles").select("id, full_name, branch_id, role, is_active"),
     fq,
+    // Leads already converted to a trade account (keyed by lead; RLS limits to visible branches).
+    supabase.from("accounts").select("id, lead_id").not("lead_id", "is", null),
   ]);
-  return { leads, people, openFollowUps };
+  return { leads, people, openFollowUps, converted };
 }
 
 async function LeadsContent({ searchParams }: { searchParams: SearchParams }) {
@@ -105,7 +107,8 @@ async function LeadsContent({ searchParams }: { searchParams: SearchParams }) {
           }
         : await fetchLeadData(branchId, brand); // non-admin with a foreign ?branch= in the URL (rare)
   }
-  const { leads, people, openFollowUps } = data;
+  const { leads, people, openFollowUps, converted } = data;
+  const accountByLead = Object.fromEntries((converted ?? []).map((a) => [a.lead_id as string, a.id]));
 
   const names = Object.fromEntries((people ?? []).map((p) => [p.id, p.full_name]));
   // Earliest open follow-up per lead (rows are sorted by due date).
@@ -130,6 +133,8 @@ async function LeadsContent({ searchParams }: { searchParams: SearchParams }) {
       staff={staff}
       currentUserId={profile.id}
       agentName={profile.full_name}
+      accountByLead={accountByLead}
+      canConvert={CAN.trade.includes(profile.role)}
     />
   );
 }
