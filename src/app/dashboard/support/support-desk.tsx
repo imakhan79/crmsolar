@@ -14,6 +14,7 @@ import {
 import { formatDateTime } from "@/lib/format";
 import type { AppRole, Ticket, TicketCategory, TicketPriority, TicketStatus } from "@/lib/types";
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh";
+import { BrandBadge } from "@/components/app/brand";
 import { toastResult } from "@/components/app/toast-result";
 import { NativeSelect } from "@/components/app/native-select";
 import { Badge } from "@/components/ui/badge";
@@ -54,12 +55,14 @@ export function SupportDesk({
   technicians,
   canEdit,
   showBranch,
+  showBrand,
   currentUserId,
 }: {
   tickets: Ticket[];
   technicians: Tech[];
   canEdit: boolean;
   showBranch: boolean;
+  showBrand: boolean;
   currentUserId: string;
 }) {
   const now = useNow();
@@ -136,6 +139,7 @@ export function SupportDesk({
             technicians={technicians.filter((x) => x.branch_id === t.branch_id)}
             canEdit={canEdit}
             showBranch={showBranch}
+            showBrand={showBrand}
           />
         ))}
       </div>
@@ -194,12 +198,14 @@ function TicketCard({
   technicians,
   canEdit,
   showBranch,
+  showBrand,
 }: {
   ticket: Ticket;
   now: number;
   technicians: Tech[];
   canEdit: boolean;
   showBranch: boolean;
+  showBrand: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const Icon = CATEGORY_ICON[t.category];
@@ -212,6 +218,7 @@ function TicketCard({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs text-muted-foreground">{t.ticket_no}</span>
             <Badge className={PRIORITY_STYLE[t.priority]}>{labelOf(TICKET_PRIORITIES, t.priority)}</Badge>
+            {showBrand && <BrandBadge brand={t.brand} />}
             {showBranch && <Badge variant="secondary">{branchName(t.branch_id)}</Badge>}
           </div>
           <div className="mt-1 flex items-center gap-1.5 font-medium">
@@ -224,7 +231,7 @@ function TicketCard({
                 compact
                 phone={t.phone}
                 context="ticket"
-                vars={{ name: t.customer_name, ticketNo: t.ticket_no, issue: labelOf(TICKET_CATEGORIES, t.category) }}
+                vars={{ name: t.customer_name, brand: t.brand, ticketNo: t.ticket_no, issue: labelOf(TICKET_CATEGORIES, t.category) }}
               />
             )}
           </div>

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { branchName, CAN } from "@/lib/constants";
+import { brandName, branchName, CAN } from "@/lib/constants";
 import type { Equipment } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { CardListSkeleton } from "@/components/app/skeletons";
@@ -18,7 +18,7 @@ export default function NewProposalPage(props: PageProps<"/dashboard/proposals/n
     <Suspense
       fallback={
         <>
-          <PageHeader title="Smart Solar Sizing & BOQ" description="Size from the monthly bill, choose Tier-1 equipment, and issue an AE Power quotation." />
+          <PageHeader title="Smart Solar Sizing & BOQ" description="Size from the monthly bill, choose Tier-1 equipment, and issue a quotation under the lead's company." />
           <CardListSkeleton cards={2} />
         </>
       }
@@ -37,7 +37,7 @@ async function NewProposalContent({ searchParams }: PageProps<"/dashboard/propos
   const [{ data: leads }, { data: catalog }] = await Promise.all([
     supabase
       .from("leads")
-      .select("id, customer_name, monthly_bill_pkr, branch_id, disco")
+      .select("id, brand, customer_name, monthly_bill_pkr, branch_id, disco")
       .not("stage", "in", "(closed_won,lost)")
       .order("customer_name"),
     supabase.from("equipment_catalog").select("*").eq("is_active", true).order("brand"),
@@ -47,12 +47,12 @@ async function NewProposalContent({ searchParams }: PageProps<"/dashboard/propos
     <>
       <PageHeader
         title="Smart Solar Sizing & BOQ"
-        description="Size from the monthly bill, choose Tier-1 equipment, and issue an AE Power quotation."
+        description="Size from the monthly bill, choose Tier-1 equipment, and issue a quotation under the lead's company."
       />
       <ProposalBuilder
         leads={(leads ?? []).map((l) => ({
           id: l.id,
-          label: `${l.customer_name} · ${l.disco}${profile.role === "super_admin" ? ` · ${branchName(l.branch_id)}` : ""}`,
+          label: `${l.customer_name} · ${brandName(l.brand)} · ${l.disco}${profile.role === "super_admin" ? ` · ${branchName(l.branch_id)}` : ""}`,
           monthlyBill: Number(l.monthly_bill_pkr ?? 0),
         }))}
         catalog={(catalog ?? []) as Equipment[]}

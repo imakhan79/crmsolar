@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { Plus } from "lucide-react";
 import { createLead } from "@/lib/actions/leads";
 import { BRANCHES } from "@/lib/constants";
-import type { ActionResult } from "@/lib/types";
+import type { ActionResult, Brand } from "@/lib/types";
 import { toastResult } from "@/components/app/toast-result";
 import { NativeSelect } from "@/components/app/native-select";
 import { Field } from "@/components/app/field";
@@ -12,7 +12,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { LeadFormFields } from "./lead-form-fields";
 
-export function NewLeadDialog({ isSuperAdmin, defaultBranchId }: { isSuperAdmin: boolean; defaultBranchId: number | null }) {
+export function NewLeadDialog({
+  isSuperAdmin,
+  defaultBranchId,
+  defaultBrand,
+}: {
+  isSuperAdmin: boolean;
+  defaultBranchId: number | null;
+  /** Pre-selected company: the one the board is filtered to, if any. */
+  defaultBrand?: Brand;
+}) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(async (prev, fd) => {
     const res = await createLead(prev, fd);
@@ -30,8 +39,8 @@ export function NewLeadDialog({ isSuperAdmin, defaultBranchId }: { isSuperAdmin:
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>New solar inquiry</DialogTitle>
-          <DialogDescription>Capture the customer, DISCO and 14-digit bill reference.</DialogDescription>
+          <DialogTitle>New inquiry</DialogTitle>
+          <DialogDescription>Choose the company, then capture the customer, DISCO and 14-digit bill reference.</DialogDescription>
         </DialogHeader>
         <form action={action} className="grid gap-3 sm:grid-cols-2">
           {isSuperAdmin && (
@@ -43,7 +52,7 @@ export function NewLeadDialog({ isSuperAdmin, defaultBranchId }: { isSuperAdmin:
               </NativeSelect>
             </Field>
           )}
-          <LeadFormFields defaultDisco={defaultDisco} idPrefix="new-lead" />
+          <LeadFormFields defaultDisco={defaultDisco} defaultBrand={defaultBrand} idPrefix="new-lead" />
           {state && !state.ok && <p className="text-sm text-destructive sm:col-span-2">{state.error}</p>}
           <div className="flex justify-end gap-2 sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>

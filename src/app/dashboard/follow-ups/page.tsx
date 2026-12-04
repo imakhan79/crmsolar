@@ -3,11 +3,12 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { branchName, CAN } from "@/lib/constants";
-import type { FollowUp, LeadStage } from "@/lib/types";
+import { brandFromCode, brandName, branchName, CAN } from "@/lib/constants";
+import type { Brand, FollowUp, LeadStage } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { CardListSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
+import { BrandFilter } from "@/components/app/brand-filter";
 import { cn } from "@/lib/utils";
 import { FollowUpList, type FollowUpItem } from "./follow-up-list";
 
@@ -36,16 +37,19 @@ async function FollowUpsContent({ searchParams }: PageProps<"/dashboard/follow-u
   const isManager = profile.role === "super_admin" || profile.role === "branch_manager";
   const scope = isManager && sp.scope === "team" ? "team" : "mine";
   const branchId = resolveBranchFilter(profile, sp.branch);
+  const brand = brandFromCode(sp.brand);
   const supabase = await createClient();
 
   let q = supabase
     .from("follow_ups")
-    .select("*, lead:leads(id, customer_name, phone, stage, branch_id, assigned_to)")
+    // Follow-ups take their company from the lead (inner join only when filtering by company).
+    .select(`*, lead:leads${brand ? "!inner" : ""}(id, brand, customer_name, phone, stage, branch_id, assigned_to)`)
     .is("done_at", null)
     .order("due_at")
     .limit(500);
   if (scope === "mine") q = q.eq("assigned_to", profile.id);
   if (branchId) q = q.eq("branch_id", branchId);
+  if (brand) q = q.eq("lead.brand", brand);
 
   const [{ data }, { data: people }] = await Promise.all([q, supabase.from("profiles").select("id, full_name, branch_id, role, is_active")]);
   const names = new Map((people ?? []).map((p) => [p.id, p.full_name as string]));
@@ -54,7 +58,7 @@ async function FollowUpsContent({ searchParams }: PageProps<"/dashboard/follow-u
     .map((p) => ({ id: p.id, full_name: p.full_name, branch_id: p.branch_id, role: p.role }));
 
   type Row = FollowUp & {
-    lead: { id: string; customer_name: string; phone: string; stage: LeadStage; branch_id: number; assigned_to: string | null } | null;
+    lead: { id: string; brand: Brand; customer_name: string; phone: string; stage: LeadStage; branch_id: number; assigned_to: string | null } | null;
   };
   const items: FollowUpItem[] = ((data ?? []) as Row[])
     .filter((r) => r.lead)
@@ -72,6 +76,7 @@ async function FollowUpsContent({ searchParams }: PageProps<"/dashboard/follow-u
     const p = new URLSearchParams();
     if (s === "team") p.set("scope", "team");
     if (branchCode) p.set("branch", branchCode);
+    if (typeof sp.brand === "string" && brand) p.set("brand", sp.brand);
     const qs = p.toString();
     return `/dashboard/follow-ups${qs ? `?${qs}` : ""}`;
   };
@@ -80,7 +85,7 @@ async function FollowUpsContent({ searchParams }: PageProps<"/dashboard/follow-u
     <>
       <PageHeader
         title="Follow-ups"
-        description={`${scope === "mine" ? "Your calls, WhatsApps and visits" : `Team follow-ups · ${branchId ? branchName(branchId) : "all branches"}`} · finish each one with an outcome and book the next step`}
+        description={`${brand ? `${brandName(brand)} · ` : ""}${scope === "mine" ? "Your calls, WhatsApps and visits" : `Team follow-ups · ${branchId ? branchName(branchId) : "all branches"}`} · finish each one with an outcome and book the next step`}
       >
         {isManager && (
           <div className="inline-flex rounded-lg border p-0.5">
@@ -98,6 +103,7 @@ async function FollowUpsContent({ searchParams }: PageProps<"/dashboard/follow-u
             ))}
           </div>
         )}
+        <BrandFilter />
         {profile.role === "super_admin" && <BranchFilter value={branchCode} />}
       </PageHeader>
       <FollowUpList

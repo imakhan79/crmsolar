@@ -5,7 +5,7 @@ import { AlarmClock, CalendarCheck2, Check, History, Phone } from "lucide-react"
 import { rescheduleFollowUp } from "@/lib/actions/followups";
 import { branchName, leadStageLabel } from "@/lib/constants";
 import { formatDateTime } from "@/lib/format";
-import type { FollowUpKind, Lead, LeadStage } from "@/lib/types";
+import type { Brand, FollowUpKind, Lead, LeadStage } from "@/lib/types";
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh";
 import { toastResult } from "@/components/app/toast-result";
 import { WhatsAppButton } from "@/components/app/whatsapp-button";
@@ -27,7 +27,7 @@ export type FollowUpItem = {
   due_at: string;
   note: string | null;
   assignee: string | null;
-  lead: { id: string; customer_name: string; phone: string; stage: LeadStage; branch_id: number; assigned_to: string | null };
+  lead: { id: string; brand: Brand; customer_name: string; phone: string; stage: LeadStage; branch_id: number; assigned_to: string | null };
 };
 
 const PKT_OFFSET_MS = 5 * 3_600_000;
@@ -155,7 +155,7 @@ export function FollowUpList({
                           phone={i.lead.phone}
                           context="lead"
                           leadId={canEdit ? i.lead.id : undefined}
-                          vars={{ name: i.lead.customer_name, agent: agentName }}
+                          vars={{ name: i.lead.customer_name, agent: agentName, brand: i.lead.brand }}
                         />
                         <Button size="icon-sm" variant="ghost" aria-label="Lead history" title="History & schedule" onClick={() => setActivityLead(i.lead)}>
                           <History />

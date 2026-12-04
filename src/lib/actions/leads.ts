@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { CAN, CONNECTION_TYPES, DISCOS, LEAD_STAGES } from "@/lib/constants";
-import type { ActionResult, ConnectionType, Disco, LeadStage } from "@/lib/types";
+import { CAN, CONNECTION_TYPES, DISCOS, isBrand, LEAD_STAGES } from "@/lib/constants";
+import type { ActionResult, Brand, ConnectionType, Disco, LeadStage } from "@/lib/types";
 import { branchFor, dbError, deny, getActor, num, str } from "./_shared";
 
 function revalidate() {
@@ -11,6 +11,7 @@ function revalidate() {
 }
 
 type LeadFields = {
+  brand: Brand;
   customer_name: string;
   phone: string;
   email: string | null;
@@ -31,6 +32,8 @@ function readLeadFields(formData: FormData): { fields: LeadFields } | { error: s
   const phone = str(formData.get("phone"));
   const disco = str(formData.get("disco")) as Disco | null;
   const connection_type = (str(formData.get("connection_type")) ?? "residential") as ConnectionType;
+  const brand = str(formData.get("brand")) ?? "ae_power";
+  if (!isBrand(brand)) return { error: "Select a company." };
   if (!customer_name || !phone) return { error: "Customer name and phone are required." };
   if (!disco || !DISCOS.includes(disco)) return { error: "Select a DISCO." };
   if (!CONNECTION_TYPES.some((c) => c.value === connection_type)) return { error: "Invalid connection type." };
@@ -44,6 +47,7 @@ function readLeadFields(formData: FormData): { fields: LeadFields } | { error: s
 
   return {
     fields: {
+      brand,
       customer_name,
       phone,
       email: str(formData.get("email")),
@@ -87,7 +91,9 @@ export async function createLead(_prev: ActionResult | null, formData: FormData)
     lead_id: data.id,
     kind: "call",
     due_at: new Date(Date.now() + 2 * 3_600_000).toISOString(),
-    note: "First contact: introduce AE Power and ask about the bill",
+    note: fields.brand === "ae_solar"
+      ? "First contact: introduce AE Solar and ask what Huawei equipment they need"
+      : "First contact: introduce AE Power and ask about the bill",
     assigned_to: profile!.id,
     branch_id: 0, // set from the lead by a database trigger
   });

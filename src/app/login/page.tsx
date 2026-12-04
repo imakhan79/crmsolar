@@ -33,7 +33,7 @@ async function LoginContent({ searchParams }: { searchParams: PageProps<"/login"
     <>
       <div>
         <h2 className="font-heading text-2xl font-bold tracking-tight">Sign in</h2>
-        <p className="text-sm text-muted-foreground">Use your AE Power staff account.</p>
+        <p className="text-sm text-muted-foreground">Use your AE Power or AE Solar staff account.</p>
       </div>
       {notice && (
         <p
@@ -49,7 +49,7 @@ async function LoginContent({ searchParams }: { searchParams: PageProps<"/login"
       )}
       <LoginForm next={next} />
       <p className="text-center text-sm text-muted-foreground">
-        New to AE Power?{" "}
+        New here?{" "}
         <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
           Create an account
         </Link>

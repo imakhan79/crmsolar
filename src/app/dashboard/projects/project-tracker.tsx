@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { AlertTriangle, Check, Search } from "lucide-react";
 import { assignProjectTeam, setInstallationStage, setNetMeteringStage } from "@/lib/actions/projects";
+import { BrandBadge } from "@/components/app/brand";
 import { branchName, INSTALLATION_STAGES, NET_METERING_STAGES, NM_BOTTLENECK_DAYS } from "@/lib/constants";
 import { daysSince, formatDate, formatNumber } from "@/lib/format";
 import type { AppRole, InstallationStage, NetMeteringStage, Project } from "@/lib/types";
@@ -23,6 +24,7 @@ export function ProjectTracker({
   canNetMeter,
   canAssign,
   showBranch,
+  showBrand,
 }: {
   projects: Project[];
   staff: Staff[];
@@ -30,6 +32,8 @@ export function ProjectTracker({
   canNetMeter: boolean;
   canAssign: boolean;
   showBranch: boolean;
+  /** Both companies are listed together: tag each with its company. */
+  showBrand: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"all" | "installing" | "net_metering" | "stalled" | "complete">("all");
@@ -96,6 +100,7 @@ export function ProjectTracker({
           canNetMeter={canNetMeter}
           canAssign={canAssign}
           showBranch={showBranch}
+          showBrand={showBrand}
         />
       ))}
     </div>
@@ -111,6 +116,7 @@ function ProjectCard({
   canNetMeter,
   canAssign,
   showBranch,
+  showBrand,
 }: {
   project: Project;
   staff: Staff[];
@@ -120,6 +126,8 @@ function ProjectCard({
   canNetMeter: boolean;
   canAssign: boolean;
   showBranch: boolean;
+  /** Both companies are listed together: tag each with its company. */
+  showBrand: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const instIdx = INSTALLATION_STAGES.findIndex((s) => s.value === p.installation_stage);
@@ -138,6 +146,7 @@ function ProjectCard({
             <span className="font-medium">{p.customer_name}</span>
             <span className="font-mono text-xs text-muted-foreground">{p.project_no}</span>
             <Badge variant="outline">{p.disco}</Badge>
+            {showBrand && <BrandBadge brand={p.brand} />}
             {showBranch && <Badge variant="secondary">{branchName(p.branch_id)}</Badge>}
             {stalled && (
               <Badge variant="destructive">

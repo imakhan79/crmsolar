@@ -6,6 +6,9 @@ export type AppRole =
   | "net_metering_coord"
   | "support_agent";
 
+/** The two companies sharing this CRM: AE Power (solar EPC) and AE Solar (Huawei trading). */
+export type Brand = "ae_power" | "ae_solar";
+
 export type LeadStage =
   | "new_inquiry"
   | "site_survey_scheduled"
@@ -60,6 +63,7 @@ export interface Profile {
 
 export interface Lead {
   id: string;
+  brand: Brand;
   branch_id: number;
   customer_name: string;
   phone: string;
@@ -137,6 +141,7 @@ export interface Equipment {
 
 export interface Proposal {
   id: string;
+  brand: Brand;
   proposal_no: string;
   lead_id: string;
   branch_id: number;
@@ -168,6 +173,7 @@ export interface Proposal {
 
 export interface Project {
   id: string;
+  brand: Brand;
   project_no: string;
   lead_id: string | null;
   proposal_id: string | null;
@@ -191,6 +197,7 @@ export interface Project {
 
 export interface EquipmentUnit {
   id: string;
+  brand: Brand;
   project_id: string;
   branch_id: number;
   equipment_id: string;
@@ -203,6 +210,7 @@ export interface EquipmentUnit {
 
 export interface Ticket {
   id: string;
+  brand: Brand;
   ticket_no: string;
   branch_id: number;
   project_id: string | null;

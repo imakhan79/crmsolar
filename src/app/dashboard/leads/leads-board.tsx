@@ -17,6 +17,7 @@ import { deleteLead, updateLeadStage } from "@/lib/actions/leads";
 import { branchName, LEAD_STAGES, leadStageLabel } from "@/lib/constants";
 import { daysSince, formatDateTime, formatPKR, formatPKRCompact } from "@/lib/format";
 import type { FollowUpKind, Lead, LeadStage } from "@/lib/types";
+import { BrandBadge } from "@/components/app/brand";
 import { WhatsAppButton } from "@/components/app/whatsapp-button";
 import { DueBadge, dueState, KIND_ICON, kindLabel, LeadActivityDialog, type Person } from "@/components/app/follow-ups";
 import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh";
@@ -47,6 +48,7 @@ export function LeadsBoard({
   canEditDetails,
   canDelete,
   showBranch,
+  showBrand,
   nextFollowUp,
   canFollowUp,
   staff,
@@ -59,6 +61,8 @@ export function LeadsBoard({
   canEditDetails: boolean;
   canDelete: boolean;
   showBranch: boolean;
+  /** Both companies are listed together: tag each lead with its company. */
+  showBrand: boolean;
   nextFollowUp: Record<string, { kind: FollowUpKind; due_at: string }>;
   canFollowUp: boolean;
   staff: Person[];
@@ -161,6 +165,7 @@ export function LeadsBoard({
                       owner={l.assigned_to ? names[l.assigned_to] : undefined}
                       draggable={canEdit}
                       showBranch={showBranch}
+                      showBrand={showBrand}
                       onEdit={canEditDetails ? () => setEditing(l) : undefined}
                       next={nextFollowUp[l.id]}
                       now={now}
@@ -180,6 +185,7 @@ export function LeadsBoard({
             <TableHeader>
               <TableRow>
                 <TableHead>Customer</TableHead>
+                {showBrand && <TableHead>Company</TableHead>}
                 {showBranch && <TableHead>Branch</TableHead>}
                 <TableHead>DISCO</TableHead>
                 <TableHead>Bill ref (14-digit)</TableHead>
@@ -194,7 +200,7 @@ export function LeadsBoard({
             <TableBody>
               {leads.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={10} className="py-8 text-center text-muted-foreground">No leads found.</TableCell>
+                  <TableCell colSpan={11} className="py-8 text-center text-muted-foreground">No leads found.</TableCell>
                 </TableRow>
               )}
               {leads.map((l) => (
@@ -203,6 +209,7 @@ export function LeadsBoard({
                     <div className="font-medium">{l.customer_name}</div>
                     <div className="text-xs text-muted-foreground">{l.phone} · {l.connection_type}</div>
                   </TableCell>
+                  {showBrand && <TableCell><BrandBadge brand={l.brand} /></TableCell>}
                   {showBranch && <TableCell>{branchName(l.branch_id)}</TableCell>}
                   <TableCell><Badge variant="outline">{l.disco}</Badge></TableCell>
                   <TableCell className="font-mono text-xs">{l.utility_ref ?? "—"}</TableCell>
@@ -241,7 +248,7 @@ export function LeadsBoard({
                           phone={l.phone}
                           context="lead"
                           leadId={canFollowUp ? l.id : undefined}
-                          vars={{ name: l.customer_name, agent: agentName }}
+                          vars={{ name: l.customer_name, agent: agentName, brand: l.brand }}
                         />
                         <Button variant="ghost" size="icon-sm" aria-label={`Follow-ups for ${l.customer_name}`} onClick={() => setActivity(l)}>
                           <CalendarClock />
@@ -321,6 +328,7 @@ function LeadCard({
   owner,
   draggable,
   showBranch,
+  showBrand,
   onEdit,
   next,
   now,
@@ -332,6 +340,7 @@ function LeadCard({
   owner?: string;
   draggable: boolean;
   showBranch: boolean;
+  showBrand: boolean;
   onEdit?: () => void;
   next?: { kind: FollowUpKind; due_at: string };
   now: number;
@@ -362,7 +371,7 @@ function LeadCard({
             phone={lead.phone}
             context="lead"
             leadId={logWhatsApp ? lead.id : undefined}
-            vars={{ name: lead.customer_name, agent: agentName }}
+            vars={{ name: lead.customer_name, agent: agentName, brand: lead.brand }}
           />
           {onEdit && (
             <Button
@@ -380,6 +389,7 @@ function LeadCard({
       </div>
       <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
         <Phone className="size-3" /> {lead.phone}
+        {showBrand && <BrandBadge brand={lead.brand} className="ml-auto" />}
       </div>
       {lead.utility_ref && <div className="mt-1 font-mono text-[11px] text-muted-foreground">Ref {lead.utility_ref}</div>}
       {lead.stage === "lost" && lead.lost_reason && (

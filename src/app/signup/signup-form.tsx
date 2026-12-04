@@ -31,7 +31,7 @@ export function SignUpForm() {
     <>
       <div>
         <h2 className="font-heading text-2xl font-bold tracking-tight">Create account</h2>
-        <p className="text-sm text-muted-foreground">For AE Power staff. An administrator approves new accounts.</p>
+        <p className="text-sm text-muted-foreground">For AE Power and AE Solar staff. An administrator approves new accounts.</p>
       </div>
       <form action={action} className="space-y-4">
         <div className="space-y-2">

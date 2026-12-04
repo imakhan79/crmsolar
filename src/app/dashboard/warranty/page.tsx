@@ -3,12 +3,14 @@ import { Suspense } from "react";
 import { ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { branchName, CAN } from "@/lib/constants";
+import { brandFromCode, brandName, branchName, CAN } from "@/lib/constants";
 import { daysUntil, formatDate, nowMs } from "@/lib/format";
 import type { EquipmentType } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { TableSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
+import { BrandFilter } from "@/components/app/brand-filter";
+import { BrandBadge } from "@/components/app/brand";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -41,6 +43,7 @@ async function WarrantyContent({ searchParams }: PageProps<"/dashboard/warranty"
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);
+  const brand = brandFromCode(sp.brand);
   const query = typeof sp.q === "string" ? sp.q.trim().slice(0, 64) : "";
   const type = typeof sp.type === "string" && ["panel", "inverter", "battery"].includes(sp.type) ? (sp.type as EquipmentType) : null;
   const status = typeof sp.status === "string" ? sp.status : "";
@@ -49,11 +52,12 @@ async function WarrantyContent({ searchParams }: PageProps<"/dashboard/warranty"
   let q = supabase
     .from("equipment_units")
     .select(
-      "id, serial_no, batch_no, installed_on, warranty_expires_on, branch_id, equipment:equipment_catalog!inner(type, brand, model, warranty_years), project:projects(project_no, customer_name)"
+      "id, brand, serial_no, batch_no, installed_on, warranty_expires_on, branch_id, equipment:equipment_catalog!inner(type, brand, model, warranty_years), project:projects(project_no, customer_name)"
     )
     .order("warranty_expires_on", { ascending: true })
     .limit(500);
   if (branchId) q = q.eq("branch_id", branchId);
+  if (brand) q = q.eq("brand", brand);
   if (type) q = q.eq("equipment.type", type);
   const today = new Date().toISOString().slice(0, 10);
   const soon = new Date(nowMs() + 180 * 86_400_000).toISOString().slice(0, 10);
@@ -73,6 +77,7 @@ async function WarrantyContent({ searchParams }: PageProps<"/dashboard/warranty"
 
   let pq2 = supabase.from("projects").select("id, project_no, customer_name").order("created_at", { ascending: false });
   if (branchId) pq2 = pq2.eq("branch_id", branchId);
+  if (brand) pq2 = pq2.eq("brand", brand);
 
   const [{ data: units }, { data: projects }, { data: catalog }] = await Promise.all([
     q,
@@ -86,8 +91,9 @@ async function WarrantyContent({ searchParams }: PageProps<"/dashboard/warranty"
     <>
       <PageHeader
         title="Equipment Serial & Warranty Vault"
-        description={`${branchId ? branchName(branchId) : "All branches"} · serial registry for panel batches, inverters and batteries`}
+        description={`${brandName(brand)} · ${branchId ? branchName(branchId) : "all branches"} · serial registry for panel batches, inverters and batteries`}
       >
+        <BrandFilter />
         {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
         {CAN.editWarranty.includes(profile.role) && (
           <RegisterEquipmentDialog
@@ -107,6 +113,7 @@ async function WarrantyContent({ searchParams }: PageProps<"/dashboard/warranty"
               <TableHead>Equipment</TableHead>
               <TableHead>Batch</TableHead>
               <TableHead>Customer / project</TableHead>
+              {!brand && <TableHead>Company</TableHead>}
               {!branchId && <TableHead>Branch</TableHead>}
               <TableHead>Installed</TableHead>
               <TableHead>Warranty expires</TableHead>
@@ -116,7 +123,7 @@ async function WarrantyContent({ searchParams }: PageProps<"/dashboard/warranty"
           <TableBody>
             {(units ?? []).length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">No serials match.</TableCell>
+                <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">No serials match.</TableCell>
               </TableRow>
             )}
             {(units ?? []).map((u) => {
@@ -135,6 +142,7 @@ async function WarrantyContent({ searchParams }: PageProps<"/dashboard/warranty"
                     <div className="text-sm">{pr?.customer_name}</div>
                     <div className="font-mono text-xs text-muted-foreground">{pr?.project_no}</div>
                   </TableCell>
+                  {!brand && <TableCell><BrandBadge brand={u.brand} /></TableCell>}
                   {!branchId && <TableCell>{branchName(u.branch_id)}</TableCell>}
                   <TableCell className="text-sm">{formatDate(u.installed_on)}</TableCell>
                   <TableCell className="text-sm">{formatDate(u.warranty_expires_on)}</TableCell>

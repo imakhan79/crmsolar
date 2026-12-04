@@ -4,7 +4,8 @@ import { useActionState, useState } from "react";
 import { Plus } from "lucide-react";
 import { createTicket } from "@/lib/actions/tickets";
 import { BRANCHES, TICKET_CATEGORIES, TICKET_PRIORITIES } from "@/lib/constants";
-import type { ActionResult } from "@/lib/types";
+import type { ActionResult, Brand } from "@/lib/types";
+import { BrandSelect } from "@/components/app/brand";
 import { toastResult } from "@/components/app/toast-result";
 import { NativeSelect } from "@/components/app/native-select";
 import { Field } from "@/components/app/field";
@@ -18,11 +19,13 @@ export function NewTicketDialog({
   technicians,
   isSuperAdmin,
   defaultBranchId,
+  defaultBrand,
 }: {
   projects: { id: string; label: string; branch_id: number }[];
   technicians: { id: string; name: string; branch_id: number | null }[];
   isSuperAdmin: boolean;
   defaultBranchId: number | null;
+  defaultBrand?: Brand;
 }) {
   const [open, setOpen] = useState(false);
   const [projectId, setProjectId] = useState("");
@@ -43,12 +46,12 @@ export function NewTicketDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Log support ticket</DialogTitle>
-          <DialogDescription>SLA deadline is set automatically from priority.</DialogDescription>
+          <DialogDescription>SLA deadline is set automatically from priority. A linked project sets the company.</DialogDescription>
         </DialogHeader>
         <form action={action} className="grid gap-3">
           <Field label="Customer project" htmlFor="project_id">
             <NativeSelect id="project_id" name="project_id" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">Not an AE Power project / walk-in</option>
+              <option value="">No project on file / walk-in</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
@@ -56,6 +59,9 @@ export function NewTicketDialog({
           </Field>
           {!projectId && (
             <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Company *" htmlFor="ticket-brand" className="sm:col-span-2">
+                <BrandSelect id="ticket-brand" defaultValue={defaultBrand} />
+              </Field>
               {isSuperAdmin && (
                 <Field label="Branch" htmlFor="branch_id" className="sm:col-span-2">
                   <NativeSelect id="branch_id" name="branch_id" value={branchId} onChange={(e) => setBranchId(Number(e.target.value))}>

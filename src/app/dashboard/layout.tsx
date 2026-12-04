@@ -22,7 +22,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
 function ShellFallback() {
   return (
     <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-      <Loader2 className="mr-2 size-4 animate-spin" /> Loading AE Power CRM…
+      <Loader2 className="mr-2 size-4 animate-spin" /> Loading AE CRM…
     </div>
   );
 }

@@ -6,6 +6,8 @@ import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   BRANCHES,
+  brandFromCode,
+  brandName,
   branchName,
   LEAD_STAGES,
   NET_METERING_STAGES,
@@ -19,6 +21,7 @@ import type { LeadStage, NetMeteringStage, TicketCategory } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { Bone } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
+import { BrandFilter } from "@/components/app/brand-filter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CapacityChart, FunnelChart } from "./dashboard-charts";
@@ -64,6 +67,7 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);
+  const brand = brandFromCode(sp.brand);
   const supabase = await createClient();
 
   let leadsQ = supabase.from("leads").select("id, stage, estimated_value_pkr, branch_id");
@@ -78,6 +82,11 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
     leadsQ = leadsQ.eq("branch_id", branchId);
     projectsQ = projectsQ.eq("branch_id", branchId);
     ticketsQ = ticketsQ.eq("branch_id", branchId);
+  }
+  if (brand) {
+    leadsQ = leadsQ.eq("brand", brand);
+    projectsQ = projectsQ.eq("brand", brand);
+    ticketsQ = ticketsQ.eq("brand", brand);
   }
   const [leadsRes, projectsRes, ticketsRes] = await Promise.all([leadsQ, projectsQ, ticketsQ]);
 
@@ -141,10 +150,11 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
         title="Executive & Regional Dashboard"
         description={
           profile.role === "super_admin"
-            ? `${branchId ? branchName(branchId) : "All branches"} · pipeline, capacity, net metering and service health`
-            : `${branchName(profile.branch_id)} branch overview`
+            ? `${brandName(brand)} · ${branchId ? branchName(branchId) : "all branches"} · pipeline, capacity, net metering and service health`
+            : `${brandName(brand)} · ${branchName(profile.branch_id)} branch overview`
         }
       >
+        <BrandFilter />
         {profile.role === "super_admin" && <BranchFilter value={branchCode} />}
       </PageHeader>
 

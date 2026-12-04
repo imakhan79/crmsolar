@@ -8,8 +8,8 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["500", "600", "700", "800"] });
 
 export const metadata: Metadata = {
-  title: { default: "AE Power CRM", template: "%s · AE Power CRM" },
-  description: "Solar EPC & Operations CRM for AE Power (aepower.pk) · Powering Pakistan Since 2012",
+  title: { default: "AE CRM", template: "%s · AE CRM" },
+  description: "One CRM for AE Power (solar EPC, aepower.pk) and AE Solar (Huawei trading, aesolar.pk)",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

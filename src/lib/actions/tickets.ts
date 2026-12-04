@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { CAN, TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from "@/lib/constants";
+import { CAN, isBrand, TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from "@/lib/constants";
 import type { ActionResult, TicketCategory, TicketPriority, TicketStatus } from "@/lib/types";
 import { branchFor, dbError, deny, getActor, str } from "./_shared";
 
@@ -24,6 +24,9 @@ export async function createTicket(_prev: ActionResult | null, formData: FormDat
   let branch_id = branchFor(profile!, formData.get("branch_id"));
   let customer_name = str(formData.get("customer_name"));
   let phone = str(formData.get("phone"));
+  // Walk-ins choose a company; a linked project overrides it (enforced by a database trigger too).
+  const brand = str(formData.get("brand")) ?? "ae_power";
+  if (!isBrand(brand)) return { ok: false, error: "Select a company." };
 
   if (project_id) {
     const { data: project } = await supabase
@@ -43,6 +46,7 @@ export async function createTicket(_prev: ActionResult | null, formData: FormDat
   const { data, error } = await supabase
     .from("tickets")
     .insert({
+      brand,
       branch_id,
       project_id,
       customer_name,

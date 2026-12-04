@@ -16,11 +16,11 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
             From first inquiry to <span className="text-sidebar-primary">green meter</span>, in one place.
           </h1>
           <p className="max-w-md text-sidebar-foreground/70">
-            Leads, site surveys, BOQ proposals, installation, DISCO net metering, warranties and O&amp;M support
-            across Lahore, Islamabad, Gujranwala and Karachi.
+            AE Power installations and AE Solar Huawei sales: leads, site surveys, quotations, installation, DISCO
+            net metering, warranties and O&amp;M support across Lahore, Islamabad, Gujranwala and Karachi.
           </p>
         </div>
-        <p className="relative text-xs text-sidebar-foreground/50">© <Suspense><CurrentYear /></Suspense> AE Power · Powering Pakistan Since 2012 · aepower.pk</p>
+        <p className="relative text-xs text-sidebar-foreground/50">© <Suspense><CurrentYear /></Suspense> AE Power · aepower.pk · AE Solar · aesolar.pk</p>
       </section>
       <section className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm space-y-6">

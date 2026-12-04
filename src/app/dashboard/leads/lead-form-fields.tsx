@@ -1,7 +1,8 @@
 "use client";
 
 import { CONNECTION_TYPES, DISCOS } from "@/lib/constants";
-import type { Disco, Lead } from "@/lib/types";
+import type { Brand, Disco, Lead } from "@/lib/types";
+import { BrandSelect } from "@/components/app/brand";
 import { NativeSelect } from "@/components/app/native-select";
 import { Field } from "@/components/app/field";
 import { Input } from "@/components/ui/input";
@@ -13,16 +14,21 @@ export const LEAD_SOURCES = ["Website", "Facebook Ads", "Instagram", "Google Ads
 export function LeadFormFields({
   lead,
   defaultDisco,
+  defaultBrand = "ae_power",
   idPrefix = "lead",
 }: {
   lead?: Lead;
   defaultDisco: Disco;
+  defaultBrand?: Brand;
   idPrefix?: string;
 }) {
   const id = (name: string) => `${idPrefix}-${name}`;
   const sources = lead?.source && !LEAD_SOURCES.includes(lead.source) ? [lead.source, ...LEAD_SOURCES] : LEAD_SOURCES;
   return (
     <>
+      <Field label="Company *" htmlFor={id("brand")} className="sm:col-span-2">
+        <BrandSelect id={id("brand")} defaultValue={lead?.brand ?? defaultBrand} />
+      </Field>
       <Field label="Customer name *" htmlFor={id("customer_name")}>
         <Input id={id("customer_name")} name="customer_name" required defaultValue={lead?.customer_name} placeholder="e.g. Muhammad Ali" />
       </Field>

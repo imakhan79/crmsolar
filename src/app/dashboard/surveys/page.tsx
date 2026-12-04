@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { branchName, CAN } from "@/lib/constants";
+import { brandFromCode, brandName, branchName, CAN } from "@/lib/constants";
 import type { SiteSurvey } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { CardListSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
+import { BrandFilter } from "@/components/app/brand-filter";
 import { ScheduleSurveyDialog } from "./schedule-survey-dialog";
 import { SurveyList, type SurveyRow } from "./survey-list";
 
@@ -33,13 +34,16 @@ async function SurveysContent({ searchParams }: PageProps<"/dashboard/surveys">)
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);
+  const brand = brandFromCode(sp.brand);
   const supabase = await createClient();
 
   let sq = supabase
     .from("site_surveys")
-    .select("*, lead:leads(customer_name, phone, address, disco, utility_ref, monthly_bill_pkr)")
+    // Surveys take their company from the lead (inner join only when filtering by company).
+    .select(`*, lead:leads${brand ? "!inner" : ""}(customer_name, phone, address, disco, utility_ref, monthly_bill_pkr)`)
     .order("scheduled_at", { ascending: false });
   if (branchId) sq = sq.eq("branch_id", branchId);
+  if (brand) sq = sq.eq("lead.brand", brand);
 
   let lq = supabase
     .from("leads")
@@ -47,6 +51,7 @@ async function SurveysContent({ searchParams }: PageProps<"/dashboard/surveys">)
     .in("stage", ["new_inquiry", "site_survey_scheduled", "survey_completed", "proposal_sent", "negotiation"])
     .order("customer_name");
   if (branchId) lq = lq.eq("branch_id", branchId);
+  if (brand) lq = lq.eq("brand", brand);
 
   const [{ data: surveys }, { data: leads }, { data: staff }] = await Promise.all([
     sq,
@@ -78,8 +83,9 @@ async function SurveysContent({ searchParams }: PageProps<"/dashboard/surveys">)
     <>
       <PageHeader
         title="Site Survey & Engineering"
-        description={`${branchId ? branchName(branchId) : "All branches"} · roof assessment, cable runs, earthing and engineering sign-off`}
+        description={`${brandName(brand)} · ${branchId ? branchName(branchId) : "all branches"} · roof assessment, cable runs, earthing and engineering sign-off`}
       >
+        <BrandFilter />
         {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
         {CAN.editSurveys.includes(profile.role) && (
           <ScheduleSurveyDialog

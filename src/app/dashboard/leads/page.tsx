@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { branchFromCode, requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { branchName, CAN, LEAD_STAGES } from "@/lib/constants";
-import type { FollowUpKind, Lead } from "@/lib/types";
+import { brandFromCode, brandName, branchName, CAN, LEAD_STAGES } from "@/lib/constants";
+import type { Brand, FollowUpKind, Lead } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { BranchFilter } from "@/components/app/branch-filter";
+import { BrandFilter } from "@/components/app/brand-filter";
 import { LeadsBoard } from "./leads-board";
 import { NewLeadDialog } from "./new-lead-dialog";
 
@@ -43,7 +45,8 @@ export default function LeadsPage({ searchParams }: PageProps<"/dashboard/leads"
 async function BranchLabel({ searchParams }: { searchParams: SearchParams }) {
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
   const branchId = resolveBranchFilter(profile, sp.branch);
-  return branchId ? branchName(branchId) : "All branches";
+  const brand = brandFromCode(sp.brand);
+  return `${brandName(brand)} · ${branchId ? branchName(branchId) : "all branches"}`;
 }
 
 async function HeaderActions({ searchParams }: { searchParams: SearchParams }) {
@@ -51,18 +54,24 @@ async function HeaderActions({ searchParams }: { searchParams: SearchParams }) {
   const branchId = resolveBranchFilter(profile, sp.branch);
   return (
     <>
+      <BrandFilter />
       {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
       {CAN.editLeads.includes(profile.role) && (
-        <NewLeadDialog isSuperAdmin={profile.role === "super_admin"} defaultBranchId={branchId ?? profile.branch_id} />
+        <NewLeadDialog
+          isSuperAdmin={profile.role === "super_admin"}
+          defaultBranchId={branchId ?? profile.branch_id}
+          defaultBrand={brandFromCode(sp.brand) ?? undefined}
+        />
       )}
     </>
   );
 }
 
-async function fetchLeadData(branchId: number | null) {
+async function fetchLeadData(branchId: number | null, brand: Brand | null) {
   const supabase = await createClient();
   let q = supabase.from("leads").select("*").order("stage_changed_at", { ascending: false });
   if (branchId) q = q.eq("branch_id", branchId);
+  if (brand) q = q.eq("brand", brand);
   let fq = supabase.from("follow_ups").select("lead_id, branch_id, kind, due_at").is("done_at", null).order("due_at");
   if (branchId) fq = fq.eq("branch_id", branchId);
   const [{ data: leads }, { data: people }, { data: openFollowUps }] = await Promise.all([
@@ -74,11 +83,15 @@ async function fetchLeadData(branchId: number | null) {
 }
 
 async function LeadsContent({ searchParams }: { searchParams: SearchParams }) {
+  // Per-request before anything reads the clock: the early queries below start ahead of
+  // requireProfile() (which would otherwise be the first dynamic access).
+  await connection();
   const sp = await searchParams;
   // Start the queries alongside the profile lookup instead of after it. Only a super admin's
   // ?branch= changes the filter; everyone else is pinned to their own branch (RLS enforces it too).
   const requested = branchFromCode(sp.branch);
-  const [profile, early] = await Promise.all([requireProfile(), fetchLeadData(requested)]);
+  const brand = brandFromCode(sp.brand);
+  const [profile, early] = await Promise.all([requireProfile(), fetchLeadData(requested, brand)]);
   const branchId = resolveBranchFilter(profile, sp.branch);
   let data = early;
   if (branchId !== requested) {
@@ -90,7 +103,7 @@ async function LeadsContent({ searchParams }: { searchParams: SearchParams }) {
             leads: (early.leads ?? []).filter((l) => l.branch_id === branchId),
             openFollowUps: (early.openFollowUps ?? []).filter((f) => f.branch_id === branchId),
           }
-        : await fetchLeadData(branchId); // non-admin with a foreign ?branch= in the URL (rare)
+        : await fetchLeadData(branchId, brand); // non-admin with a foreign ?branch= in the URL (rare)
   }
   const { leads, people, openFollowUps } = data;
 
@@ -111,6 +124,7 @@ async function LeadsContent({ searchParams }: { searchParams: SearchParams }) {
       canEditDetails={CAN.editLeads.includes(profile.role)}
       canDelete={profile.role === "super_admin" || profile.role === "branch_manager"}
       showBranch={!branchId}
+      showBrand={!brand}
       nextFollowUp={nextFollowUp}
       canFollowUp={CAN.followUps.includes(profile.role)}
       staff={staff}

@@ -1,5 +1,6 @@
 import type {
   AppRole,
+  Brand,
   ConnectionType,
   Disco,
   FollowUpKind,
@@ -21,6 +22,55 @@ export const BRANCHES = [
 
 export const branchName = (id: number | null | undefined) =>
   BRANCHES.find((b) => b.id === id)?.city ?? "All branches";
+
+/** Company profiles printed on quotations and shown across the CRM. */
+export const BRANDS = [
+  {
+    id: "ae_power",
+    code: "power",
+    name: "AE Power",
+    short: "Power",
+    business: "Solar EPC · installation & net metering",
+    website: "aepower.pk",
+    email: "info@aepower.pk",
+    phone: "0304-111-0767",
+    tagline: "Powering Pakistan Since 2012",
+    quotePrefix: "AEP",
+  },
+  {
+    id: "ae_solar",
+    code: "solar",
+    name: "AE Solar",
+    short: "Solar",
+    business: "Huawei inverters, BESS & EV chargers",
+    website: "aesolar.pk",
+    email: "info@aesolar.pk",
+    phone: "+92 321 111 8273",
+    tagline: "Huawei Valuable Partner",
+    quotePrefix: "AES",
+  },
+] as const satisfies readonly {
+  id: Brand;
+  code: string;
+  name: string;
+  short: string;
+  business: string;
+  website: string;
+  email: string;
+  phone: string;
+  tagline: string;
+  quotePrefix: string;
+}[];
+
+export const brandInfo = (id: Brand) => BRANDS.find((b) => b.id === id) ?? BRANDS[0];
+export const brandName = (id: Brand | null | undefined) => (id ? brandInfo(id).name : "Both companies");
+export const isBrand = (v: unknown): v is Brand => BRANDS.some((b) => b.id === v);
+
+/** Brand for a ?brand= code (power, solar), or null for both. Any role may filter by company. */
+export function brandFromCode(requested?: string | string[]): Brand | null {
+  const code = Array.isArray(requested) ? requested[0] : requested;
+  return BRANDS.find((b) => b.code === code)?.id ?? null;
+}
 
 export const ROLE_LABELS: Record<AppRole, string> = {
   super_admin: "Super Admin",

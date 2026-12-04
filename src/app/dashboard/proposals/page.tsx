@@ -4,11 +4,13 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { branchName, CAN } from "@/lib/constants";
+import { brandFromCode, brandName, branchName, CAN } from "@/lib/constants";
 import { formatDate, formatNumber, formatPKR } from "@/lib/format";
 import { PageHeader } from "@/components/app/page-header";
 import { TableSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
+import { BrandFilter } from "@/components/app/brand-filter";
+import { BrandBadge } from "@/components/app/brand";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -37,21 +39,24 @@ async function ProposalsContent({ searchParams }: PageProps<"/dashboard/proposal
   const profile = await requireProfile();
   const sp = await searchParams;
   const branchId = resolveBranchFilter(profile, sp.branch);
+  const brand = brandFromCode(sp.brand);
   const supabase = await createClient();
 
   let q = supabase
     .from("proposals")
-    .select("id, proposal_no, status, system_kw, total_pkr, payback_years, annual_savings_pkr, created_at, branch_id, lead:leads(customer_name, disco)")
+    .select("id, proposal_no, brand, status, system_kw, total_pkr, payback_years, annual_savings_pkr, created_at, branch_id, lead:leads(customer_name, disco)")
     .order("created_at", { ascending: false });
   if (branchId) q = q.eq("branch_id", branchId);
+  if (brand) q = q.eq("brand", brand);
   const { data: proposals } = await q;
 
   return (
     <>
       <PageHeader
         title="Smart Sizing & BOQ Proposals"
-        description={`${branchId ? branchName(branchId) : "All branches"} · bill-based sizing, Tier-1 equipment, ROI and print-ready quotations`}
+        description={`${brandName(brand)} · ${branchId ? branchName(branchId) : "all branches"} · bill-based sizing, Tier-1 equipment, ROI and print-ready quotations`}
       >
+        <BrandFilter />
         {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
         {CAN.editProposals.includes(profile.role) && (
           <Link href="/dashboard/proposals/new" className={buttonVariants()}>
@@ -65,6 +70,7 @@ async function ProposalsContent({ searchParams }: PageProps<"/dashboard/proposal
             <TableRow>
               <TableHead>Quotation #</TableHead>
               <TableHead>Customer</TableHead>
+              {!brand && <TableHead>Company</TableHead>}
               {!branchId && <TableHead>Branch</TableHead>}
               <TableHead className="text-right">System</TableHead>
               <TableHead className="text-right">Total</TableHead>
@@ -77,7 +83,7 @@ async function ProposalsContent({ searchParams }: PageProps<"/dashboard/proposal
           <TableBody>
             {(proposals ?? []).length === 0 && (
               <TableRow>
-                <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">No proposals yet.</TableCell>
+                <TableCell colSpan={10} className="py-8 text-center text-muted-foreground">No proposals yet.</TableCell>
               </TableRow>
             )}
             {(proposals ?? []).map((p) => {
@@ -93,6 +99,7 @@ async function ProposalsContent({ searchParams }: PageProps<"/dashboard/proposal
                     <div className="font-medium">{lead?.customer_name}</div>
                     <div className="text-xs text-muted-foreground">{lead?.disco}</div>
                   </TableCell>
+                  {!brand && <TableCell><BrandBadge brand={p.brand} /></TableCell>}
                   {!branchId && <TableCell>{branchName(p.branch_id)}</TableCell>}
                   <TableCell className="text-right tabular-nums">{formatNumber(p.system_kw, 2)} kWp</TableCell>
                   <TableCell className="text-right tabular-nums">{formatPKR(p.total_pkr)}</TableCell>

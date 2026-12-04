@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { CAN } from "@/lib/constants";
+import { brandInfo, CAN } from "@/lib/constants";
 import { SIZING_DEFAULTS } from "@/lib/solar";
 import { formatDate, formatNumber, formatPKR } from "@/lib/format";
 import type { Branch, Equipment, Proposal } from "@/lib/types";
@@ -105,6 +105,9 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
   ].filter(Boolean) as { item: string; spec: string; qty: number; unit: number }[];
 
   const monthlySavings = Number(p.annual_savings_pkr) / 12;
+  // Printed under the lead's company. Branch phone lines belong to AE Power, so AE Solar uses its own.
+  const company = brandInfo(p.brand);
+  const phone = p.brand === "ae_power" ? p.branch.phone ?? company.phone : company.phone;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -120,6 +123,7 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
               leadId={CAN.followUps.includes(profile.role) ? p.lead_id : undefined}
               vars={{
                 name: p.lead.customer_name,
+                brand: p.brand,
                 agent: profile.full_name,
                 proposalNo: p.proposal_no,
                 systemKw: formatNumber(p.system_kw, 2),
@@ -136,11 +140,11 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
       <article className="quotation space-y-6 rounded-xl border bg-white p-8 text-[13px] text-zinc-900 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b-4 border-primary pb-4">
           <div>
-            <Logo />
+            <Logo brand={p.brand} />
             <p className="mt-2 max-w-xs text-xs text-zinc-600">
               {p.branch.address}
               <br />
-              {p.branch.phone} · info@aepower.pk · aepower.pk
+              {phone} · {company.email} · {company.website}
             </p>
           </div>
           <div className="text-right">
@@ -240,7 +244,7 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
               <li>Installation within 10–15 working days of advance payment.</li>
               <li>Net metering timeline subject to {p.lead?.disco} processing.</li>
               <li>Manufacturer warranties as stated; 12-year panel product and 25/30-year linear performance warranty.</li>
-              <li>1-year free AMC (two cleaning visits) and 5-year workmanship warranty by AE Power.</li>
+              <li>1-year free AMC (two cleaning visits) and 5-year workmanship warranty by {company.name}.</li>
               <li>Prices valid until {formatDate(p.valid_until)}; subject to exchange-rate variation.</li>
             </ol>
           </div>
@@ -254,7 +258,7 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
 
         <footer className="flex items-end justify-between border-t pt-8 text-xs text-zinc-600">
           <div>
-            <div className="mb-8">For AE Power</div>
+            <div className="mb-8">For {company.name}</div>
             <div className="w-48 border-t border-zinc-400 pt-1">Authorised signature</div>
           </div>
           <div>
