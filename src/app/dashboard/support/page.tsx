@@ -41,7 +41,7 @@ async function SupportContent({ searchParams }: PageProps<"/dashboard/support">)
   const since = new Date(nowMs() - 30 * 86_400_000).toISOString();
   let tq = supabase
     .from("tickets")
-    .select("*")
+    .select("*, unit:equipment_units(serial_no)")
     .or(`status.in.(open,assigned,in_progress),resolved_at.gte.${since}`)
     .order("sla_due_at", { ascending: true });
   if (branchId) tq = tq.eq("branch_id", branchId);
@@ -77,7 +77,7 @@ async function SupportContent({ searchParams }: PageProps<"/dashboard/support">)
         )}
       </PageHeader>
       <SupportDesk
-        tickets={(tickets ?? []) as Ticket[]}
+        tickets={(tickets ?? []).map((t) => ({ ...t, serial_no: (t.unit as { serial_no: string } | null)?.serial_no ?? null })) as (Ticket & { serial_no: string | null })[]}
         technicians={technicians}
         canEdit={CAN.editTickets.includes(profile.role)}
         showBranch={!branchId}

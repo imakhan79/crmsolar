@@ -40,7 +40,8 @@ async function NewProposalContent({ searchParams }: PageProps<"/dashboard/propos
       .select("id, brand, customer_name, monthly_bill_pkr, branch_id, disco")
       .not("stage", "in", "(closed_won,lost)")
       .order("customer_name"),
-    supabase.from("equipment_catalog").select("*").eq("is_active", true).order("brand"),
+    // Unpriced items (e.g. newly added Huawei models at PKR 0) stay out until priced.
+    supabase.from("equipment_catalog").select("*").eq("is_active", true).gt("unit_price_pkr", 0).order("brand"),
   ]);
 
   return (

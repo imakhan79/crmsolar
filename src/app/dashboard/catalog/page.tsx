@@ -18,7 +18,7 @@ export default function CatalogPage() {
     <Suspense
       fallback={
         <>
-          <PageHeader title="Equipment Catalog" description="Panels, inverters and batteries offered in proposals. Prices apply to all branches; issued proposals keep their original price." />
+          <PageHeader title="Equipment Catalog" description="Panels, inverters, batteries, EV chargers and accessories for AE Power proposals and AE Solar orders. Prices apply to all branches; issued documents keep their original price." />
           <TableSkeleton />
         </>
       }
@@ -38,7 +38,7 @@ async function CatalogContent() {
     <>
       <PageHeader
         title="Equipment Catalog"
-        description="Panels, inverters and batteries offered in proposals. Prices apply to all branches; issued proposals keep their original price."
+        description="Panels, inverters, batteries, EV chargers and accessories for AE Power proposals and AE Solar orders. Prices apply to all branches; issued documents keep their original price."
       >
         <CatalogItemDialog />
       </PageHeader>

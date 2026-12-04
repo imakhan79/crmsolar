@@ -9,6 +9,12 @@ export const BRAND_TONE: Record<Brand, string> = {
   ae_solar: "bg-lime-100 text-green-800 dark:bg-green-950 dark:text-lime-300",
 };
 
+/** Accent colours for printed documents (header rule, title, total row). */
+export const BRAND_ACCENT: Record<Brand, { border: string; text: string; fill: string }> = {
+  ae_power: { border: "border-primary", text: "text-primary", fill: "bg-primary text-primary-foreground" },
+  ae_solar: { border: "border-green-700", text: "text-green-700", fill: "bg-green-700 text-white" },
+};
+
 /** Small company tag shown on cards and table rows when both brands are listed together. */
 export function BrandBadge({ brand, className }: { brand: Brand; className?: string }) {
   return (

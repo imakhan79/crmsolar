@@ -29,6 +29,7 @@ export function NewTicketDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [projectId, setProjectId] = useState("");
+  const [serial, setSerial] = useState("");
   const [branchId, setBranchId] = useState(defaultBranchId ?? 1);
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(async (prev, fd) => {
     const res = await createTicket(prev, fd);
@@ -46,7 +47,7 @@ export function NewTicketDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Log support ticket</DialogTitle>
-          <DialogDescription>SLA deadline is set automatically from priority. A linked project sets the company.</DialogDescription>
+          <DialogDescription>SLA deadline is set automatically from priority. A linked project or serial sets the company and customer.</DialogDescription>
         </DialogHeader>
         <form action={action} className="grid gap-3">
           <Field label="Customer project" htmlFor="project_id">
@@ -56,6 +57,16 @@ export function NewTicketDialog({
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
             </NativeSelect>
+          </Field>
+          <Field label="Serial number (optional)" htmlFor="ticket-serial">
+            <Input
+              id="ticket-serial"
+              name="serial_no"
+              value={serial}
+              onChange={(e) => setSerial(e.target.value)}
+              placeholder="Inverter / battery serial from the Warranty Vault"
+              className="font-mono"
+            />
           </Field>
           {!projectId && (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -72,7 +83,7 @@ export function NewTicketDialog({
                 </Field>
               )}
               <Field label="Customer name *" htmlFor="customer_name">
-                <Input id="customer_name" name="customer_name" required />
+                <Input id="customer_name" name="customer_name" required={!serial.trim()} placeholder={serial.trim() ? "From the serial's buyer" : undefined} />
               </Field>
               <Field label="Phone" htmlFor="phone">
                 <Input id="phone" name="phone" inputMode="tel" />

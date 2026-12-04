@@ -22,7 +22,7 @@ export type Disco = "LESCO" | "IESCO" | "GEPCO" | "K-Electric";
 export type ConnectionType = "residential" | "commercial" | "industrial" | "agricultural";
 export type RoofType = "rcc_flat" | "metal_sheet" | "tile" | "ground_mount" | "carport";
 export type SurveyStatus = "scheduled" | "completed" | "cancelled";
-export type EquipmentType = "panel" | "inverter" | "battery";
+export type EquipmentType = "panel" | "inverter" | "battery" | "ev_charger" | "accessory";
 export type ProposalStatus = "draft" | "sent" | "accepted" | "rejected";
 export type InstallationStage =
   | "material_procurement"
@@ -37,7 +37,14 @@ export type NetMeteringStage =
   | "demand_notice_paid"
   | "agreement_license"
   | "green_meter_installed";
-export type TicketCategory = "grid_over_voltage" | "inverter_error" | "zero_export" | "wifi_offline" | "amc_cleaning";
+export type TicketCategory =
+  | "grid_over_voltage"
+  | "inverter_error"
+  | "zero_export"
+  | "wifi_offline"
+  | "amc_cleaning"
+  | "fusionsolar_alarm"
+  | "warranty_rma";
 export type TicketPriority = "low" | "medium" | "high" | "critical";
 export type TicketStatus = "open" | "assigned" | "in_progress" | "resolved" | "closed";
 
@@ -137,6 +144,8 @@ export interface Equipment {
   warranty_years: number;
   tier: string | null;
   is_active: boolean;
+  /** Low-stock alert threshold (0 = no alert). */
+  reorder_level: number;
 }
 
 export interface Proposal {
@@ -198,7 +207,10 @@ export interface Project {
 export interface EquipmentUnit {
   id: string;
   brand: Brand;
-  project_id: string;
+  /** Installed on an AE Power project, or sold on an AE Solar order (exactly one). */
+  project_id: string | null;
+  sales_order_id: string | null;
+  warranty_extended: boolean;
   branch_id: number;
   equipment_id: string;
   serial_no: string;
@@ -216,6 +228,7 @@ export interface Ticket {
   project_id: string | null;
   customer_name: string;
   phone: string | null;
+  unit_id: string | null;
   category: TicketCategory;
   priority: TicketPriority;
   status: TicketStatus;
@@ -224,6 +237,77 @@ export interface Ticket {
   sla_due_at: string;
   resolved_at: string | null;
   resolution_notes: string | null;
+  created_at: string;
+}
+
+export type AccountKind = "dealer" | "installer" | "epc" | "end_user";
+
+export interface Account {
+  id: string;
+  brand: Brand;
+  branch_id: number;
+  name: string;
+  kind: AccountKind;
+  contact_person: string | null;
+  phone: string | null;
+  email: string | null;
+  city: string | null;
+  address: string | null;
+  ntn: string | null;
+  credit_days: number;
+  credit_limit_pkr: number;
+  notes: string | null;
+  assigned_to: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export type OrderStatus = "quotation" | "confirmed" | "dispatched" | "delivered" | "cancelled";
+
+export interface SalesOrder {
+  id: string;
+  order_no: string;
+  brand: Brand;
+  branch_id: number;
+  account_id: string;
+  status: OrderStatus;
+  subtotal_pkr: number;
+  discount_pkr: number;
+  total_pkr: number;
+  paid_pkr: number;
+  valid_until: string;
+  notes: string | null;
+  cancel_reason: string | null;
+  confirmed_at: string | null;
+  dispatched_at: string | null;
+  delivered_at: string | null;
+  cancelled_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface SalesOrderItem {
+  id: string;
+  order_id: string;
+  branch_id: number;
+  equipment_id: string;
+  qty: number;
+  unit_price_pkr: number;
+  line_total_pkr: number;
+}
+
+export type StockMoveKind = "receipt" | "sale" | "adjustment" | "transfer_in" | "transfer_out";
+
+export interface StockMovement {
+  id: number;
+  branch_id: number;
+  equipment_id: string;
+  qty_change: number;
+  kind: StockMoveKind;
+  order_id: string | null;
+  transfer_id: string | null;
+  note: string | null;
+  created_by: string | null;
   created_at: string;
 }
 

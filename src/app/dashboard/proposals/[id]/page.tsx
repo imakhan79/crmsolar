@@ -10,6 +10,7 @@ import { SIZING_DEFAULTS } from "@/lib/solar";
 import { formatDate, formatNumber, formatPKR } from "@/lib/format";
 import type { Branch, Equipment, Proposal } from "@/lib/types";
 import { Logo } from "@/components/app/logo";
+import { BRAND_ACCENT } from "@/components/app/brand";
 import { buttonVariants } from "@/components/ui/button";
 import { ProposalStatusBadge } from "../status-badge";
 import { ProposalActions } from "./proposal-actions";
@@ -107,6 +108,7 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
   const monthlySavings = Number(p.annual_savings_pkr) / 12;
   // Printed under the lead's company. Branch phone lines belong to AE Power, so AE Solar uses its own.
   const company = brandInfo(p.brand);
+  const accent = BRAND_ACCENT[p.brand];
   const phone = p.brand === "ae_power" ? p.branch.phone ?? company.phone : company.phone;
 
   return (
@@ -138,7 +140,7 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
       </div>
 
       <article className="quotation space-y-6 rounded-xl border bg-white p-8 text-[13px] text-zinc-900 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b-4 border-primary pb-4">
+        <header className={`flex flex-wrap items-start justify-between gap-4 border-b-4 pb-4 ${accent.border}`}>
           <div>
             <Logo brand={p.brand} />
             <p className="mt-2 max-w-xs text-xs text-zinc-600">
@@ -148,7 +150,7 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
             </p>
           </div>
           <div className="text-right">
-            <h1 className="text-2xl font-bold tracking-tight text-primary">QUOTATION</h1>
+            <h1 className={`text-2xl font-bold tracking-tight ${accent.text}`}>QUOTATION</h1>
             <div className="font-mono text-sm">{p.proposal_no}</div>
             <div className="text-xs text-zinc-600">Date: {formatDate(p.created_at)}</div>
             <div className="text-xs text-zinc-600">Valid until: {formatDate(p.valid_until)}</div>
@@ -216,7 +218,7 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
                   <td className="p-2 text-right tabular-nums">− {formatNumber(p.discount_pkr)}</td>
                 </tr>
               )}
-              <tr className="bg-primary text-primary-foreground">
+              <tr className={accent.fill}>
                 <td colSpan={4} className="p-2 text-right font-semibold">Total (PKR)</td>
                 <td className="p-2 text-right text-base font-bold tabular-nums">{formatNumber(p.total_pkr)}</td>
               </tr>

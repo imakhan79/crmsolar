@@ -103,6 +103,44 @@ const fu2 = await q("sales schedules another", "lhr.sales", `insert into follow_
 await q("other sales can't delete it", "lhr.engineer", n("delete from follow_ups where id=$1"), [fu2.id], "deny");
 await q("manager deletes open follow-up", "lhr.manager", n("delete from follow_ups where id=$1"), [fu2.id], (r) => r.n === "1");
 
+console.log("--- brands (005)");
+const solarLead = await q("sales creates AE Solar lead", "lhr.sales", "insert into leads(branch_id,customer_name,phone,disco,brand,assigned_to) values(1,'Solar Audit','0300','LESCO','ae_solar',auth.uid()) returning id, brand", [], (r) => r.brand === "ae_solar");
+const solarProp = await q("   proposal inherits AE Solar + AES-Q no.", "lhr.sales", `insert into proposals(${propCols},brand) values($1,1,'draft',58,1000,0,${PANEL},16,${INV10},1,0,0,0,0,0,0,0,0,'ae_power') returning id, brand, proposal_no`, [solarLead.id], (r) => r.brand === "ae_solar" && r.proposal_no.startsWith("AES-Q-"));
+await q("lead company locked once quoted", "lhr.sales", n("update leads set brand='ae_power' where id=$1"), [solarLead.id], "deny");
+void solarProp;
+
+console.log("--- trading (006)");
+const INV5 = "(select id from equipment_catalog where model='SUN2000-5KTL-L1')";
+await q("support agent creates account", "lhr.support", "insert into accounts(branch_id,name) values(1,'x') returning id", [], "deny");
+await q("sales creates KHI account", "lhr.sales", "insert into accounts(branch_id,name) values(4,'x') returning id", [], "deny");
+const acc = await q("sales creates dealer account", "lhr.sales", "insert into accounts(branch_id,name,kind) values(1,'Audit Dealer','dealer') returning id, brand, created_by = auth.uid() as mine", [], (r) => r.brand === "ae_solar" && r.mine === true);
+await q("KHI manager can't see LHR account", "khi.manager", "select count(*) n from accounts where id=$1", [acc.id], (r) => r.n === "0");
+await q("sales moves account to KHI", "lhr.sales", "update accounts set branch_id=4 where id=$1 returning branch_id", [acc.id], (r) => r.branch_id === 1);
+const so = await q("sales opens order (branch from account)", "lhr.sales", "insert into sales_orders(account_id,branch_id,status,paid_pkr) values($1,4,'delivered',999) returning id, branch_id, status, paid_pkr::int paid, order_no", [acc.id], (r) => r.branch_id === 1 && r.status === "quotation" && r.paid === 0 && r.order_no.startsWith("AES-SO-"));
+await q("KHI manager adds line to LHR order", "khi.manager", `insert into sales_order_items(order_id,branch_id,equipment_id,qty,unit_price_pkr) values($1,4,${INV5},1,1) returning id`, [so.id], "deny");
+await q("sales adds priced line", "lhr.sales", `insert into sales_order_items(order_id,branch_id,equipment_id,qty,unit_price_pkr) values($1,0,${INV5},2,300000) returning branch_id`, [so.id], (r) => r.branch_id === 1);
+await q("   order total recomputed", "lhr.sales", "select total_pkr::int t from sales_orders where id=$1", [so.id], (r) => r.t === 600000);
+await q("sales forges order total", "lhr.sales", "update sales_orders set total_pkr=1 where id=$1 returning total_pkr::int t", [so.id], (r) => r.t === 600000);
+await q("sales confirms", "lhr.sales", "update sales_orders set status='confirmed' where id=$1 returning status", [so.id], (r) => r.status === "confirmed");
+await q("sales edits line after confirm", "lhr.sales", n("update sales_order_items set unit_price_pkr=1 where order_id=$1"), [so.id], "deny");
+await q("sales records stock receipt", "lhr.sales", `insert into stock_movements(branch_id,equipment_id,qty_change,kind) values(1,${INV5},5,'receipt') returning id`, [], "deny");
+await q("manager forges a sale movement", "lhr.manager", `insert into stock_movements(branch_id,equipment_id,qty_change,kind) values(1,${INV5},50,'sale') returning id`, [], "deny");
+await q("sales dispatches without stock", "lhr.sales", n("update sales_orders set status='dispatched' where id=$1"), [so.id], "deny");
+await q("manager receives 3", "lhr.manager", `insert into stock_movements(branch_id,equipment_id,qty_change,kind,note) values(1,${INV5},3,'receipt','GRN-1') returning id`, [], (r) => !!r.id);
+await q("manager edits the ledger", "lhr.manager", n(`update stock_movements set qty_change=999 where branch_id=1`), [], "deny");
+await q("sales dispatches (stock taken)", "lhr.sales", "update sales_orders set status='dispatched' where id=$1 returning status", [so.id], (r) => r.status === "dispatched");
+await q(`   on hand now 1`, "lhr.sales", `select on_hand from stock_levels where branch_id=1 and equipment_id=${INV5}`, [], (r) => r.on_hand === 1);
+await q("sales records 2 serials", "lhr.sales", `insert into equipment_units(sales_order_id,branch_id,equipment_id,serial_no,warranty_expires_on) values($1,1,${INV5},'AUD-S-1',current_date+1826),($1,1,${INV5},'AUD-S-2',current_date+1826) returning brand`, [so.id], (r) => r.brand === "ae_solar");
+await q("sales records a 3rd serial", "lhr.sales", `insert into equipment_units(sales_order_id,branch_id,equipment_id,serial_no,warranty_expires_on) values($1,1,${INV5},'AUD-S-3',current_date+1826) returning id`, [so.id], "deny");
+await q("sales overpays", "lhr.sales", n("update sales_orders set paid_pkr=700000 where id=$1"), [so.id], "deny");
+await q("sales takes full payment", "lhr.sales", "update sales_orders set paid_pkr=600000 where id=$1 returning paid_pkr::int p", [so.id], (r) => r.p === 600000);
+await q("sales transfers stock via RPC", "lhr.sales", `select public.transfer_stock(${INV5},1::smallint,2::smallint,1) t`, [], "deny");
+await q("KHI manager transfers from LHR", "khi.manager", `select public.transfer_stock(${INV5},1::smallint,4::smallint,1) t`, [], "deny");
+await q("LHR manager transfers 1 to ISB", "lhr.manager", `select public.transfer_stock(${INV5},1::smallint,2::smallint,1) t`, [], (r) => !!r.t);
+await q("manager deletes dispatched order", "lhr.manager", n("delete from sales_orders where id=$1"), [so.id], "deny");
+const t2 = await q("support logs ticket by serial (brand)", "lhr.support", "insert into tickets(branch_id,customer_name,category,unit_id) select 1,'Audit Dealer','fusionsolar_alarm',id from equipment_units where serial_no='AUD-S-1' returning brand, ticket_no", [], (r) => r.brand === "ae_solar" && r.ticket_no.startsWith("AES-T-"));
+void t2;
+
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 await c.query("rollback");
 await c.end();

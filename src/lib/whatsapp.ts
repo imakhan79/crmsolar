@@ -23,7 +23,7 @@ export function whatsAppUrl(phone: string, message: string) {
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
-export type WaContext = "lead" | "quotation" | "ticket";
+export type WaContext = "lead" | "quotation" | "ticket" | "order" | "account";
 
 export interface WaVars {
   name: string;
@@ -37,6 +37,9 @@ export interface WaVars {
   payback?: string;
   ticketNo?: string;
   issue?: string;
+  orderNo?: string;
+  balance?: string;
+  validUntil?: string;
 }
 
 export interface WaTemplate {
@@ -52,6 +55,41 @@ const hello = (v: WaVars) =>
   `Assalam-o-Alaikum ${v.name}, this is ${v.agent ? `${v.agent} from ` : ""}${company(v).name}.`;
 
 export const WA_TEMPLATES: WaTemplate[] = [
+  {
+    id: "order_quote",
+    label: "Send quotation",
+    context: "order",
+    build: (v) =>
+      `${hello(v)} Here is your quotation ${v.orderNo ?? ""} for ${v.total ?? "—"}${v.validUntil ? `, valid until ${v.validUntil}` : ""}. We'll share the full document here. Reply to confirm or ask about availability.${SIGN(v)}`,
+  },
+  {
+    id: "order_confirmed",
+    label: "Order confirmed",
+    context: "order",
+    build: (v) =>
+      `${hello(v)} Thank you, your order ${v.orderNo ?? ""} (${v.total ?? "—"}) is confirmed. We'll let you know as soon as it is dispatched.${SIGN(v)}`,
+  },
+  {
+    id: "order_dispatched",
+    label: "Dispatched",
+    context: "order",
+    build: (v) =>
+      `${hello(v)} Your order ${v.orderNo ?? ""} has been dispatched. Please check the serial numbers on delivery and register the equipment on FusionSolar.${SIGN(v)}`,
+  },
+  {
+    id: "payment_reminder",
+    label: "Payment reminder",
+    context: "order",
+    build: (v) =>
+      `${hello(v)} A friendly reminder that ${v.balance ?? "a balance"} is outstanding on order ${v.orderNo ?? ""}. Please share the payment details once transferred.${SIGN(v)}`,
+  },
+  {
+    id: "trade_intro",
+    label: "Introduce products",
+    context: "account",
+    build: (v) =>
+      `${hello(v)} We stock Huawei SUN2000 inverters, LUNA2000 batteries, EV chargers and accessories, with dealer pricing and warranty support. What are you looking for this month?${SIGN(v)}`,
+  },
   {
     id: "intro",
     label: "First contact",

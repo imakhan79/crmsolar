@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { AlertTriangle, Banknote, Clock, Gauge, Headset, Zap } from "lucide-react";
+import { AlertTriangle, Banknote, Boxes, Clock, Gauge, Headset, ReceiptText, Truck, Wallet, Zap } from "lucide-react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -88,7 +88,23 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
     projectsQ = projectsQ.eq("brand", brand);
     ticketsQ = ticketsQ.eq("brand", brand);
   }
-  const [leadsRes, projectsRes, ticketsRes] = await Promise.all([leadsQ, projectsQ, ticketsQ]);
+  // AE Solar trading: orders (not when only AE Power is shown) and branch stock.
+  const showTrading = brand !== "ae_power";
+  let ordersQ = supabase.from("sales_orders").select("status, total_pkr, paid_pkr, dispatched_at").neq("status", "cancelled");
+  let stockQ = supabase.from("stock_levels").select("branch_id, equipment_id, on_hand");
+  if (branchId) {
+    ordersQ = ordersQ.eq("branch_id", branchId);
+    stockQ = stockQ.eq("branch_id", branchId);
+  }
+  if (brand) ordersQ = ordersQ.eq("brand", brand);
+  const [leadsRes, projectsRes, ticketsRes, ordersRes, stockRes, catalogRes] = await Promise.all([
+    leadsQ,
+    projectsQ,
+    ticketsQ,
+    showTrading ? ordersQ : Promise.resolve({ data: [] }),
+    showTrading ? stockQ : Promise.resolve({ data: [] }),
+    showTrading ? supabase.from("equipment_catalog").select("id, unit_price_pkr, reorder_level") : Promise.resolve({ data: [] }),
+  ]);
 
   const leads = leadsRes.data ?? [];
   const projects = projectsRes.data ?? [];
@@ -106,6 +122,29 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
     .filter((p) => daysSince(p.nm_stage_entered_at, now) > NM_BOTTLENECK_DAYS)
     .sort((a, b) => daysSince(b.nm_stage_entered_at, now) - daysSince(a.nm_stage_entered_at, now));
   const breached = tickets.filter((t) => new Date(t.sla_due_at).getTime() < now);
+
+  // Trading KPIs
+  const orders = (ordersRes.data ?? []) as { status: string; total_pkr: number; paid_pkr: number; dispatched_at: string | null }[];
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+  const openOrders = orders.filter((o) => o.status === "confirmed" || o.status === "dispatched");
+  const quotes = orders.filter((o) => o.status === "quotation");
+  const salesThisMonth = orders
+    .filter((o) => o.dispatched_at && new Date(o.dispatched_at) >= monthStart)
+    .reduce((s, o) => s + Number(o.total_pkr), 0);
+  const receivables = orders
+    .filter((o) => o.status !== "quotation")
+    .reduce((s, o) => s + Number(o.total_pkr) - Number(o.paid_pkr), 0);
+  const catalogInfo = new Map(
+    ((catalogRes.data ?? []) as { id: string; unit_price_pkr: number; reorder_level: number }[]).map((c) => [c.id, c])
+  );
+  const stockRows = (stockRes.data ?? []) as { branch_id: number; equipment_id: string; on_hand: number }[];
+  const stockValue = stockRows.reduce((s, r) => s + Number(r.on_hand) * Number(catalogInfo.get(r.equipment_id)?.unit_price_pkr ?? 0), 0);
+  const lowStock = stockRows.filter((r) => {
+    const level = catalogInfo.get(r.equipment_id)?.reorder_level ?? 0;
+    return level > 0 && Number(r.on_hand) <= level;
+  }).length;
 
   // Monthly commissioned capacity, last 12 months, stacked by branch
   const months: { key: string; label: string }[] = [];
@@ -176,6 +215,23 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
           alert={breached.length > 0}
         />
       </div>
+
+      {showTrading && (orders.length > 0 || stockRows.length > 0) && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">AE Solar trading</h2>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Kpi icon={ReceiptText} label="Sales this month" value={formatPKRCompact(salesThisMonth)} hint="Dispatched orders" />
+            <Kpi
+              icon={Truck}
+              label="Open orders"
+              value={formatNumber(openOrders.length)}
+              hint={`${formatPKRCompact(openOrders.reduce((s, o) => s + Number(o.total_pkr), 0))} · ${quotes.length} quotations pending`}
+            />
+            <Kpi icon={Wallet} label="Receivables" value={formatPKRCompact(receivables)} hint="Confirmed and later, not yet paid" alert={receivables > 0} />
+            <Kpi icon={Boxes} label="Stock value" value={formatPKRCompact(stockValue)} hint={`${lowStock} item(s) at or below alert level`} alert={lowStock > 0} />
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-5">
         <Card className="xl:col-span-3">

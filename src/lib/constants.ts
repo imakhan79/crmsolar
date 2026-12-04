@@ -1,6 +1,10 @@
 import type {
+  AccountKind,
   AppRole,
   Brand,
+  EquipmentType,
+  OrderStatus,
+  StockMoveKind,
   ConnectionType,
   Disco,
   FollowUpKind,
@@ -134,6 +138,8 @@ export const TICKET_CATEGORIES: { value: TicketCategory; label: string }[] = [
   { value: "zero_export", label: "Zero Export" },
   { value: "wifi_offline", label: "Wi-Fi Offline" },
   { value: "amc_cleaning", label: "AMC Cleaning" },
+  { value: "fusionsolar_alarm", label: "FusionSolar Alarm" },
+  { value: "warranty_rma", label: "Warranty Replacement (RMA)" },
 ];
 
 export const TICKET_PRIORITIES: { value: TicketPriority; label: string; slaHours: number }[] = [
@@ -165,6 +171,41 @@ export const FOLLOWUP_KINDS: { value: FollowUpKind; label: string }[] = [
   { value: "email", label: "Email" },
 ];
 
+export const EQUIPMENT_TYPES: { value: EquipmentType; label: string; plural: string }[] = [
+  { value: "panel", label: "Panel", plural: "Panels" },
+  { value: "inverter", label: "Inverter", plural: "Inverters" },
+  { value: "battery", label: "Battery (BESS)", plural: "Batteries" },
+  { value: "ev_charger", label: "EV Charger", plural: "EV Chargers" },
+  { value: "accessory", label: "Accessory", plural: "Accessories" },
+];
+
+export const ACCOUNT_KINDS: { value: AccountKind; label: string }[] = [
+  { value: "dealer", label: "Dealer" },
+  { value: "installer", label: "Installer" },
+  { value: "epc", label: "EPC company" },
+  { value: "end_user", label: "End customer" },
+];
+
+export const ORDER_STATUSES: { value: OrderStatus; label: string }[] = [
+  { value: "quotation", label: "Quotation" },
+  { value: "confirmed", label: "Confirmed" },
+  { value: "dispatched", label: "Dispatched" },
+  { value: "delivered", label: "Delivered" },
+  { value: "cancelled", label: "Cancelled" },
+];
+export const OPEN_ORDER_STATUSES: OrderStatus[] = ["quotation", "confirmed", "dispatched"];
+
+export const STOCK_MOVE_KINDS: { value: StockMoveKind; label: string }[] = [
+  { value: "receipt", label: "Received" },
+  { value: "sale", label: "Sold" },
+  { value: "adjustment", label: "Adjustment" },
+  { value: "transfer_in", label: "Transfer in" },
+  { value: "transfer_out", label: "Transfer out" },
+];
+
+/** AE Solar warranty: basic term from the catalog, extendable to this many years in total. */
+export const EXTENDED_WARRANTY_YEARS = 10;
+
 export const CAN = {
   editLeads: ["super_admin", "branch_manager", "sales_exec"] as AppRole[],
   followUps: ["super_admin", "branch_manager", "sales_exec", "engineer"] as AppRole[],
@@ -175,4 +216,8 @@ export const CAN = {
   editWarranty: ["super_admin", "branch_manager", "engineer"] as AppRole[],
   createTickets: ["super_admin", "branch_manager", "support_agent", "engineer", "sales_exec"] as AppRole[],
   editTickets: ["super_admin", "branch_manager", "support_agent", "engineer"] as AppRole[],
+  /** Accounts, sales orders, payments, dispatch and sale serials. */
+  trade: ["super_admin", "branch_manager", "sales_exec"] as AppRole[],
+  /** Stock receipts, adjustments and transfers. */
+  stock: ["super_admin", "branch_manager"] as AppRole[],
 };

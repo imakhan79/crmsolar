@@ -1,9 +1,12 @@
 "use client";
 
+import { Fragment } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLiveDueCount } from "@/lib/due-count-store";
 import {
+  Boxes,
+  Building2,
   CalendarClock,
   ClipboardCheck,
   FileSpreadsheet,
@@ -11,6 +14,7 @@ import {
   Headset,
   KanbanSquare,
   Package,
+  ReceiptText,
   ShieldCheck,
   Users,
   Wrench,
@@ -26,6 +30,10 @@ const NAV = [
   { href: "/dashboard/projects", label: "Installation & Net Metering", icon: Wrench },
   { href: "/dashboard/warranty", label: "Warranty Vault", icon: ShieldCheck },
   { href: "/dashboard/support", label: "O&M Support Desk", icon: Headset },
+  // AE Solar trading
+  { href: "/dashboard/accounts", label: "Dealer Accounts", icon: Building2, section: "AE Solar trading" },
+  { href: "/dashboard/orders", label: "Sales Orders", icon: ReceiptText },
+  { href: "/dashboard/stock", label: "Stock", icon: Boxes },
 ];
 
 export function SidebarNav({
@@ -43,41 +51,47 @@ export function SidebarNav({
   const items = isSuperAdmin
     ? [
         ...NAV,
-        { href: "/dashboard/catalog", label: "Equipment Catalog", icon: Package },
+        { href: "/dashboard/catalog", label: "Equipment Catalog", icon: Package, section: "Admin" },
         { href: "/dashboard/team", label: "Team & Roles", icon: Users },
       ]
     : NAV;
   return (
     <nav className="flex flex-col gap-0.5">
-      {items.map(({ href, label, icon: Icon }) => {
+      {items.map(({ href, label, icon: Icon, section }: (typeof NAV)[number] & { section?: string }) => {
         const active = href === "/dashboard" ? pathname === href : pathname.startsWith(href);
         return (
-          <Link
-            key={href}
-            href={href}
-            onClick={onNavigate}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
-              active
-                ? "bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-sm shadow-black/30"
-                : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          <Fragment key={href}>
+            {section && (
+              <div className="mt-3 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/45">
+                {section}
+              </div>
             )}
-          >
-            <Icon className="size-4" />
-            {label}
-            {href === "/dashboard/follow-ups" && due > 0 && (
-              <span
-                aria-label={`${due} due`}
-                className={cn(
-                  "ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold tabular-nums",
-                  active ? "bg-white text-primary" : "bg-sidebar-primary text-sidebar-primary-foreground"
-                )}
-              >
-                {due > 99 ? "99+" : due}
-              </span>
-            )}
-          </Link>
+            <Link
+              href={href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+                active
+                  ? "bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-sm shadow-black/30"
+                  : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              )}
+            >
+              <Icon className="size-4" />
+              {label}
+              {href === "/dashboard/follow-ups" && due > 0 && (
+                <span
+                  aria-label={`${due} due`}
+                  className={cn(
+                    "ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold tabular-nums",
+                    active ? "bg-white text-primary" : "bg-sidebar-primary text-sidebar-primary-foreground"
+                  )}
+                >
+                  {due > 99 ? "99+" : due}
+                </span>
+              )}
+            </Link>
+          </Fragment>
         );
       })}
     </nav>

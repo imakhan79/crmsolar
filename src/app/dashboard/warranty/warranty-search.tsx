@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { NativeSelect } from "@/components/app/native-select";
+import { EQUIPMENT_TYPES } from "@/lib/constants";
 import { Input } from "@/components/ui/input";
 
 export function WarrantySearch({ query, type, status }: { query: string; type: string; status: string }) {
@@ -42,9 +43,9 @@ export function WarrantySearch({ query, type, status }: { query: string; type: s
       </div>
       <NativeSelect aria-label="Equipment type" className="w-40" value={type} onChange={(e) => push({ type: e.target.value })}>
         <option value="">All equipment</option>
-        <option value="panel">Panels</option>
-        <option value="inverter">Inverters</option>
-        <option value="battery">Batteries</option>
+        {EQUIPMENT_TYPES.map((t) => (
+          <option key={t.value} value={t.value}>{t.plural}</option>
+        ))}
       </NativeSelect>
       <NativeSelect aria-label="Warranty status" className="w-48" value={status} onChange={(e) => push({ status: e.target.value })}>
         <option value="">Any warranty status</option>

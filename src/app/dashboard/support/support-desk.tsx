@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { AlertOctagon, Clock, Radio, WifiOff, Zap, Sparkles, Gauge } from "lucide-react";
+import { AlertOctagon, BellRing, Clock, Gauge, PackageCheck, Radio, Sparkles, WifiOff, Zap } from "lucide-react";
 import { assignTicket, updateTicket } from "@/lib/actions/tickets";
 import {
   branchName,
@@ -32,6 +32,8 @@ const CATEGORY_ICON: Record<TicketCategory, React.ComponentType<{ className?: st
   zero_export: Gauge,
   wifi_offline: WifiOff,
   amc_cleaning: Sparkles,
+  fusionsolar_alarm: BellRing,
+  warranty_rma: PackageCheck,
 };
 
 const PRIORITY_STYLE: Record<TicketPriority, string> = {
@@ -58,7 +60,7 @@ export function SupportDesk({
   showBrand,
   currentUserId,
 }: {
-  tickets: Ticket[];
+  tickets: (Ticket & { serial_no?: string | null })[];
   technicians: Tech[];
   canEdit: boolean;
   showBranch: boolean;
@@ -200,7 +202,7 @@ function TicketCard({
   showBranch,
   showBrand,
 }: {
-  ticket: Ticket;
+  ticket: Ticket & { serial_no?: string | null };
   now: number;
   technicians: Tech[];
   canEdit: boolean;
@@ -226,6 +228,7 @@ function TicketCard({
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>{t.customer_name}{t.phone ? ` · ${t.phone}` : ""}</span>
+            {t.serial_no && <span className="font-mono text-xs text-muted-foreground">SN {t.serial_no}</span>}
             {t.phone && (
               <WhatsAppButton
                 compact
