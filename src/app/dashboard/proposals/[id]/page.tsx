@@ -157,12 +157,16 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
           . This version can no longer be accepted.
         </p>
       )}
-      {older && (
-        <p className="text-sm text-muted-foreground print:hidden">
-          Revision {p.revision} of{" "}
-          <Link href={`/dashboard/proposals/${older.id}`} className="font-mono text-primary hover:underline">{older.proposal_no}</Link>
-        </p>
-      )}
+      <p className="text-sm text-muted-foreground print:hidden">
+        Lead:{" "}
+        <Link href={`/dashboard/leads/${p.lead_id}`} className="text-primary hover:underline">{p.lead?.customer_name ?? "view"}</Link>
+        {older && (
+          <>
+            {" · "}Revision {p.revision} of{" "}
+            <Link href={`/dashboard/proposals/${older.id}`} className="font-mono text-primary hover:underline">{older.proposal_no}</Link>
+          </>
+        )}
+      </p>
 
       <article className="quotation space-y-6 rounded-xl border bg-white p-8 text-[13px] text-zinc-900 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <header className={`flex flex-wrap items-start justify-between gap-4 border-b-4 pb-4 ${accent.border}`}>

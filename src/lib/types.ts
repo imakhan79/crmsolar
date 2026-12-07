@@ -422,4 +422,50 @@ export interface PurchaseOrderItem {
   received_qty: number;
 }
 
+export type AmcStatus = "active" | "cancelled";
+export type AmcVisitStatus = "scheduled" | "done" | "skipped";
+
+export interface AmcContract {
+  id: string;
+  contract_no: string;
+  brand: Brand;
+  branch_id: number;
+  /** The installation it covers; null for a walk-in customer's system. */
+  project_id: string | null;
+  customer_name: string;
+  phone: string | null;
+  site_address: string | null;
+  system_kw: number | null;
+  start_date: string;
+  end_date: string;
+  visits_per_year: number;
+  fee_pkr: number;
+  fee_received_on: string | null;
+  fee_reference: string | null;
+  scope: string | null;
+  /** Active until cancelled; "expired" is derived from end_date. */
+  status: AmcStatus;
+  cancel_reason: string | null;
+  cancelled_at: string | null;
+  /** The contract this one renews. */
+  renewed_from: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface AmcVisit {
+  id: string;
+  contract_id: string;
+  branch_id: number;
+  brand: Brand;
+  visit_no: number;
+  due_on: string;
+  status: AmcVisitStatus;
+  assigned_to: string | null;
+  done_on: string | null;
+  done_by: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
 export type ActionResult = { ok: true; message?: string; id?: string } | { ok: false; error: string };

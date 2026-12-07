@@ -8,6 +8,7 @@ import { branchFor, dbError, deny, getActor, num, str } from "./_shared";
 function revalidate() {
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/leads");
+  revalidatePath("/dashboard/leads/[id]", "page");
 }
 
 type LeadFields = {

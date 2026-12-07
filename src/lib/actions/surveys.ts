@@ -7,7 +7,9 @@ import { dbError, deny, getActor, num, pktDateTime, str } from "./_shared";
 
 function revalidate() {
   revalidatePath("/dashboard/surveys");
+  revalidatePath("/dashboard/surveys/[id]", "page");
   revalidatePath("/dashboard/leads");
+  revalidatePath("/dashboard/leads/[id]", "page");
   revalidatePath("/dashboard");
 }
 

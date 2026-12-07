@@ -116,6 +116,7 @@ export async function createProposal(input: ProposalInput): Promise<ActionResult
   revalidatePath("/dashboard/proposals");
   if (input.reviseOf) revalidatePath(`/dashboard/proposals/${input.reviseOf}`);
   revalidatePath("/dashboard/leads");
+  revalidatePath("/dashboard/leads/[id]", "page");
   revalidatePath("/dashboard");
   return { ok: true, id: data.id, message: input.reviseOf ? `Revision ${data.proposal_no} issued` : "Proposal created" };
 }
@@ -137,6 +138,7 @@ export async function updateProposalStatus(id: string, status: ProposalStatus): 
   revalidatePath("/dashboard/proposals");
   revalidatePath(`/dashboard/proposals/${id}`);
   revalidatePath("/dashboard/leads");
+  revalidatePath("/dashboard/leads/[id]", "page");
   revalidatePath("/dashboard");
   return { ok: true, message: status === "accepted" ? "Proposal accepted — project created" : `Proposal marked ${status}` };
 }

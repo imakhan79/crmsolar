@@ -215,7 +215,7 @@ export function LeadsBoard({
               {leads.map((l) => (
                 <TableRow key={l.id}>
                   <TableCell>
-                    <div className="font-medium">{l.customer_name}</div>
+                    <Link href={`/dashboard/leads/${l.id}`} className="font-medium hover:text-primary hover:underline">{l.customer_name}</Link>
                     <div className="text-xs text-muted-foreground">{l.phone} · {l.connection_type}</div>
                   </TableCell>
                   {showBrand && <TableCell><BrandBadge brand={l.brand} /></TableCell>}
@@ -386,7 +386,16 @@ function LeadCard({
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="font-medium leading-snug">{lead.customer_name}</h3>
+        <h3 className="font-medium leading-snug">
+          <Link
+            href={`/dashboard/leads/${lead.id}`}
+            className="hover:text-primary hover:underline"
+            onPointerDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            {lead.customer_name}
+          </Link>
+        </h3>
         <div className="flex shrink-0 items-center gap-1">
           <Badge variant="outline" className="text-[10px]">{lead.disco}</Badge>
           <WhatsAppButton

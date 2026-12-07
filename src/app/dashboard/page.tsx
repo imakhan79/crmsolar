@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { AlertTriangle, Banknote, Boxes, Clock, Gauge, Headset, ReceiptText, Truck, Wallet, Zap } from "lucide-react";
+import { AlertTriangle, Banknote, Boxes, CalendarCheck, CalendarClock, Clock, Gauge, HandCoins, Headset, ReceiptText, RefreshCw, Truck, Wallet, Zap } from "lucide-react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
+  AMC_RENEWAL_DAYS,
   BRANCHES,
   brandFromCode,
   brandName,
@@ -74,7 +75,7 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
   let leadsQ = supabase.from("leads").select("id, stage, estimated_value_pkr, branch_id");
   let projectsQ = supabase
     .from("projects")
-    .select("id, project_no, customer_name, branch_id, system_kw, installation_stage, net_metering_stage, nm_stage_entered_at, commissioned_at");
+    .select("id, project_no, customer_name, branch_id, system_kw, installation_stage, net_metering_stage, nm_stage_entered_at, commissioned_at, contract_value_pkr, paid_pkr");
   let ticketsQ = supabase
     .from("tickets")
     .select("id, ticket_no, customer_name, category, priority, status, sla_due_at, branch_id")
@@ -98,13 +99,32 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
     stockQ = stockQ.eq("branch_id", branchId);
   }
   if (brand) ordersQ = ordersQ.eq("brand", brand);
-  const [leadsRes, projectsRes, ticketsRes, ordersRes, stockRes, catalogRes] = await Promise.all([
+  // Maintenance: active contracts (renewals) and their scheduled visits that are overdue.
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+  let amcQ = supabase.from("amc_contracts").select("id, end_date, start_date, status, renewed_from");
+  let overdueQ = supabase
+    .from("amc_visits")
+    .select("id, contract:amc_contracts!inner(status)", { count: "exact", head: true })
+    .eq("status", "scheduled")
+    .eq("contract.status", "active")
+    .lt("due_on", today);
+  if (branchId) {
+    amcQ = amcQ.eq("branch_id", branchId);
+    overdueQ = overdueQ.eq("branch_id", branchId);
+  }
+  if (brand) {
+    amcQ = amcQ.eq("brand", brand);
+    overdueQ = overdueQ.eq("brand", brand);
+  }
+  const [leadsRes, projectsRes, ticketsRes, ordersRes, stockRes, catalogRes, amcRes, overdueRes] = await Promise.all([
     leadsQ,
     projectsQ,
     ticketsQ,
     showTrading ? ordersQ : Promise.resolve({ data: [] }),
     showTrading ? stockQ : Promise.resolve({ data: [] }),
     showTrading ? supabase.from("equipment_catalog").select("id, unit_price_pkr, reorder_level") : Promise.resolve({ data: [] }),
+    amcQ,
+    overdueQ,
   ]);
 
   const leads = leadsRes.data ?? [];
@@ -146,6 +166,17 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
     const level = catalogInfo.get(r.equipment_id)?.reorder_level ?? 0;
     return level > 0 && Number(r.on_hand) <= level;
   }).length;
+
+  // Service & collections
+  const projectBalance = projects.reduce((s, p) => s + Math.max(Number(p.contract_value_pkr) - Number(p.paid_pkr), 0), 0);
+  const owing = projects.filter((p) => Number(p.contract_value_pkr) - Number(p.paid_pkr) > 0).length;
+  const amcs = (amcRes.data ?? []) as { id: string; end_date: string; start_date: string; status: string; renewed_from: string | null }[];
+  const renewed = new Set(amcs.map((a) => a.renewed_from).filter(Boolean));
+  const renewBy = new Date(`${today}T00:00:00Z`);
+  renewBy.setUTCDate(renewBy.getUTCDate() + AMC_RENEWAL_DAYS);
+  const activeAmc = amcs.filter((a) => a.status === "active" && a.end_date >= today);
+  const renewalsDue = activeAmc.filter((a) => !renewed.has(a.id) && a.end_date <= renewBy.toISOString().slice(0, 10)).length;
+  const overdueVisits = overdueRes.count ?? 0;
 
   // Monthly commissioned capacity, last 12 months, stacked by branch
   const months: { key: string; label: string }[] = [];
@@ -216,6 +247,18 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
           alert={breached.length > 0}
         />
       </div>
+
+      {(amcs.length > 0 || projectBalance > 0) && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Service & collections</h2>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Kpi icon={HandCoins} label="Installation balances" value={formatPKRCompact(projectBalance)} hint={`${owing} project(s) not fully paid`} alert={owing > 0} />
+            <Kpi icon={CalendarCheck} label="Active AMCs" value={formatNumber(activeAmc.length)} hint="Maintenance contracts in force" href="/dashboard/amc?view=contracts" />
+            <Kpi icon={CalendarClock} label="AMC visits overdue" value={formatNumber(overdueVisits)} hint="Scheduled visits past their date" alert={overdueVisits > 0} href="/dashboard/amc" />
+            <Kpi icon={RefreshCw} label="AMC renewals due" value={formatNumber(renewalsDue)} hint={`Ending within ${AMC_RENEWAL_DAYS} days, not renewed`} alert={renewalsDue > 0} href="/dashboard/amc?view=renewals" />
+          </div>
+        </section>
+      )}
 
       {showTrading && (orders.length > 0 || stockRows.length > 0) && (
         <section className="space-y-2">
@@ -331,15 +374,18 @@ function Kpi({
   value,
   hint,
   alert,
+  href,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   value: string;
   hint: string;
   alert?: boolean;
+  /** Makes the whole tile a link to the list behind the number. */
+  href?: string;
 }) {
-  return (
-    <Card>
+  const card = (
+    <Card className={href ? "h-full transition-colors hover:border-primary/50" : undefined}>
       <CardContent className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="text-sm text-muted-foreground">{label}</p>
@@ -354,5 +400,12 @@ function Kpi({
         </div>
       </CardContent>
     </Card>
+  );
+  return href ? (
+    <Link href={href} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-primary">
+      {card}
+    </Link>
+  ) : (
+    card
   );
 }

@@ -7,7 +7,7 @@ import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { branchName, CAN, INSTALLATION_STAGES, NET_METERING_STAGES, labelOf } from "@/lib/constants";
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
-import type { InstallationStage, NetMeteringStage, Project } from "@/lib/types";
+import type { AmcContract, InstallationStage, NetMeteringStage, Project } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { Bone } from "@/components/app/skeletons";
 import { BrandBadge } from "@/components/app/brand";
@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProjectPaymentsPanel, type ProjectPaymentRow } from "./project-money";
+import { AmcDialog } from "../../amc/amc-dialog";
+import { AmcPhaseBadge, amcPhase } from "../../amc/amc-status";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -46,7 +48,7 @@ async function ProjectContent({ params }: PageProps<"/dashboard/projects/[id]">)
   const profile = await requireProfile();
   const supabase = await createClient();
 
-  const [{ data }, { data: paymentRows }, { data: logRows }, { data: people }] = await Promise.all([
+  const [{ data }, { data: paymentRows }, { data: logRows }, { data: people }, { data: amcRows }] = await Promise.all([
     supabase.from("projects").select("*, proposal:proposals(id, proposal_no)").eq("id", id).maybeSingle(),
     supabase
       .from("project_payments")
@@ -56,6 +58,7 @@ async function ProjectContent({ params }: PageProps<"/dashboard/projects/[id]">)
       .order("created_at"),
     supabase.from("project_stage_log").select("id, track, stage, entered_at, changed_by").eq("project_id", id).order("entered_at", { ascending: false }),
     supabase.from("profiles").select("id, full_name"),
+    supabase.from("amc_contracts").select("id, contract_no, status, start_date, end_date, renewed_from, visits:amc_visits(status, due_on)").eq("project_id", id).order("start_date", { ascending: false }),
   ]);
   if (!data) notFound();
 
@@ -71,8 +74,22 @@ async function ProjectContent({ params }: PageProps<"/dashboard/projects/[id]">)
     by: r.created_by ? names.get(r.created_by) ?? null : null,
   }));
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+  const amcs = (amcRows ?? []) as (Pick<AmcContract, "id" | "contract_no" | "status" | "start_date" | "end_date" | "renewed_from"> & {
+    visits: { status: string; due_on: string }[];
+  })[];
+  const renewedAmc = new Set(amcs.map((a) => a.renewed_from).filter(Boolean) as string[]);
 
   const details: [string, React.ReactNode][] = [
+    [
+      "Lead",
+      p.lead_id ? (
+        <Link href={`/dashboard/leads/${p.lead_id}`} className="text-primary hover:underline">
+          Sales history
+        </Link>
+      ) : (
+        "—"
+      ),
+    ],
     ["Phone", p.phone ?? "—"],
     ["Site address", p.site_address ?? "—"],
     ["DISCO", p.disco],
@@ -131,6 +148,43 @@ async function ProjectContent({ params }: PageProps<"/dashboard/projects/[id]">)
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+          <CardTitle>Maintenance (AMC)</CardTitle>
+          {CAN.amc.includes(profile.role) && (
+            <AmcDialog
+              presetProject={{ id: p.id, label: `${p.customer_name} · ${p.project_no} · ${formatNumber(p.system_kw, 2)} kWp` }}
+              isSuperAdmin={profile.role === "super_admin"}
+              defaultBranchId={p.branch_id}
+              today={today}
+              trigger="outline"
+            />
+          )}
+        </CardHeader>
+        <CardContent>
+          {amcs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No maintenance contract for this installation.</p>
+          ) : (
+            <ul className="divide-y text-sm">
+              {amcs.map((a) => {
+                const nextVisit = a.visits.filter((v) => v.status === "scheduled").map((v) => v.due_on).sort()[0];
+                const done = a.visits.filter((v) => v.status === "done").length;
+                return (
+                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div>
+                      <Link href={`/dashboard/amc/${a.id}`} className="font-mono text-xs font-medium text-primary hover:underline">{a.contract_no}</Link>
+                      <span className="text-muted-foreground"> · {formatDate(a.start_date)} – {formatDate(a.end_date)} · {done} of {a.visits.filter((v) => v.status !== "skipped").length} visits done</span>
+                      {nextVisit && a.status === "active" && <span className="text-muted-foreground"> · next {formatDate(nextVisit)}</span>}
+                    </div>
+                    <AmcPhaseBadge phase={amcPhase(a, today)} renewed={renewedAmc.has(a.id)} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

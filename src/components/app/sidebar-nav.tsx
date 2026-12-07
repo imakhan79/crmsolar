@@ -7,6 +7,7 @@ import { useLiveDueCount } from "@/lib/due-count-store";
 import {
   Boxes,
   Building2,
+  CalendarCheck,
   CalendarClock,
   ClipboardCheck,
   FileSpreadsheet,
@@ -31,6 +32,7 @@ const NAV = [
   { href: "/dashboard/projects", label: "Installation & Net Metering", icon: Wrench },
   { href: "/dashboard/warranty", label: "Warranty Vault", icon: ShieldCheck },
   { href: "/dashboard/support", label: "O&M Support Desk", icon: Headset },
+  { href: "/dashboard/amc", label: "AMC Contracts", icon: CalendarCheck },
   // AE Solar trading
   { href: "/dashboard/accounts", label: "Dealer Accounts", icon: Building2, section: "AE Solar trading" },
   { href: "/dashboard/orders", label: "Sales Orders", icon: ReceiptText },

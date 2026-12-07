@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { CheckCircle2, ChevronDown, FileText, ImagePlus, Loader2, ShieldCheck, Upload } from "lucide-react";
 import { attachSurveyFiles, saveSurvey, setEngineeringSignoff } from "@/lib/actions/surveys";
 import { createClient } from "@/lib/supabase/client";
@@ -75,10 +76,6 @@ export function SurveyList({
 
 function SurveyCard({ row, canEdit, canSignOff, showBranch }: { row: SurveyRow; canEdit: boolean; canSignOff: boolean; showBranch: boolean }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState<ActionResult | null, FormData>(saveSurvey, null);
-  const [signing, startSign] = useTransition();
-
-  useEffect(() => toastResult(state), [state]);
 
   return (
     <Card className="gap-0 p-0">
@@ -111,96 +108,114 @@ function SurveyCard({ row, canEdit, canSignOff, showBranch }: { row: SurveyRow; 
       </button>
 
       {open && (
-        <div className="grid gap-6 border-t p-4 lg:grid-cols-3">
-          <form action={action} className="grid gap-3 sm:grid-cols-2 lg:col-span-2">
-            <input type="hidden" name="id" value={row.id} />
-            <Field label="Roof type" htmlFor={`roof-${row.id}`}>
-              <NativeSelect id={`roof-${row.id}`} name="roof_type" defaultValue={row.roof_type ?? ""} disabled={!canEdit}>
-                <option value="">Select…</option>
-                {ROOF_TYPES.map((r) => (
-                  <option key={r.value} value={r.value}>{r.label}</option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label="Shadow-free area (sq. ft.)" htmlFor={`sqft-${row.id}`}>
-              <Input id={`sqft-${row.id}`} name="shadow_free_sqft" type="number" min={0} step={1} defaultValue={row.shadow_free_sqft ?? ""} disabled={!canEdit} />
-            </Field>
-            <Field label="Azimuth (° from N, 180 = South)" htmlFor={`az-${row.id}`}>
-              <Input id={`az-${row.id}`} name="azimuth_deg" type="number" min={0} max={360} step={0.5} defaultValue={row.azimuth_deg ?? ""} disabled={!canEdit} />
-            </Field>
-            <Field label="Tilt (°)" htmlFor={`tilt-${row.id}`}>
-              <Input id={`tilt-${row.id}`} name="tilt_deg" type="number" min={0} max={90} step={0.5} defaultValue={row.tilt_deg ?? ""} disabled={!canEdit} />
-            </Field>
-            <Field label="DC cable run (m)" htmlFor={`cable-${row.id}`}>
-              <Input id={`cable-${row.id}`} name="dc_cable_run_m" type="number" min={0} step={0.5} defaultValue={row.dc_cable_run_m ?? ""} disabled={!canEdit} />
-            </Field>
-            <Field label="Earthing feasible?" htmlFor={`earth-${row.id}`}>
-              <NativeSelect
-                id={`earth-${row.id}`}
-                name="earthing_feasible"
-                defaultValue={row.earthing_feasible == null ? "" : row.earthing_feasible ? "yes" : "no"}
-                disabled={!canEdit}
-              >
-                <option value="">Not assessed</option>
-                <option value="yes">Yes</option>
-                <option value="no">No</option>
-              </NativeSelect>
-            </Field>
-            <Field label="Earthing notes" htmlFor={`en-${row.id}`} className="sm:col-span-2">
-              <Input id={`en-${row.id}`} name="earthing_notes" defaultValue={row.earthing_notes ?? ""} disabled={!canEdit} />
-            </Field>
-            <Field label="Structure / civil notes" htmlFor={`sn-${row.id}`} className="sm:col-span-2">
-              <Textarea id={`sn-${row.id}`} name="structure_notes" rows={2} defaultValue={row.structure_notes ?? ""} disabled={!canEdit} />
-            </Field>
-            {canEdit && (
-              <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-                {row.status !== "completed" ? (
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="complete" className="size-4 accent-[var(--primary)]" /> Mark survey completed
-                  </label>
-                ) : (
-                  <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                    <CheckCircle2 className="size-4 text-emerald-600" /> Survey completed
-                  </span>
-                )}
-                <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save survey"}</Button>
-              </div>
-            )}
-            {row.shadow_free_sqft ? (
-              <p className="text-xs text-muted-foreground sm:col-span-2">
-                Roof capacity estimate: ~{formatNumber(Number(row.shadow_free_sqft) / 75, 1)} kWp at ≈75 sq. ft./kWp
-                {row.lead?.monthly_bill_pkr ? ` · monthly bill ${formatPKR(row.lead.monthly_bill_pkr)}` : ""}
-              </p>
-            ) : null}
-          </form>
-
-          <div className="space-y-5">
-            <section className="space-y-2">
-              <h3 className="text-sm font-medium">Engineering sign-off</h3>
-              <div className="flex items-center gap-3 rounded-lg border p-3">
-                <Switch
-                  checked={row.engineering_signoff}
-                  disabled={!canSignOff || signing}
-                  onCheckedChange={(v) => startSign(async () => toastResult(await setEngineeringSignoff(row.id, v)))}
-                  aria-label="Engineering sign-off"
-                />
-                <div className="text-sm">
-                  {row.engineering_signoff ? (
-                    <>
-                      Approved by <span className="font-medium">{row.signedOffByName ?? "engineer"}</span>
-                      <div className="text-xs text-muted-foreground">{formatDate(row.signed_off_at)}</div>
-                    </>
-                  ) : (
-                    <span className="text-muted-foreground">{canSignOff ? "Toggle to approve design" : "Engineer approval pending"}</span>
-                  )}
-                </div>
-              </div>
-            </section>
-            <FileSection row={row} canEdit={canEdit} />
+        <div className="border-t p-4">
+          <div className="mb-3 flex flex-wrap gap-3 text-sm">
+            <Link href={`/dashboard/surveys/${row.id}`} className="font-medium text-primary hover:underline">Open survey page</Link>
+            <Link href={`/dashboard/leads/${row.lead_id}`} className="text-muted-foreground hover:text-primary hover:underline">View lead</Link>
           </div>
+          <SurveyEditor row={row} canEdit={canEdit} canSignOff={canSignOff} />
         </div>
       )}
     </Card>
+  );
+}
+
+/** Measurements, engineering sign-off, roof photos and SLD for one survey. */
+export function SurveyEditor({ row, canEdit, canSignOff }: { row: SurveyRow; canEdit: boolean; canSignOff: boolean }) {
+  const [state, action, pending] = useActionState<ActionResult | null, FormData>(saveSurvey, null);
+  const [signing, startSign] = useTransition();
+
+  useEffect(() => toastResult(state), [state]);
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-3">
+      <form action={action} className="grid gap-3 sm:grid-cols-2 lg:col-span-2">
+        <input type="hidden" name="id" value={row.id} />
+        <Field label="Roof type" htmlFor={`roof-${row.id}`}>
+          <NativeSelect id={`roof-${row.id}`} name="roof_type" defaultValue={row.roof_type ?? ""} disabled={!canEdit}>
+            <option value="">Select…</option>
+            {ROOF_TYPES.map((r) => (
+              <option key={r.value} value={r.value}>{r.label}</option>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field label="Shadow-free area (sq. ft.)" htmlFor={`sqft-${row.id}`}>
+          <Input id={`sqft-${row.id}`} name="shadow_free_sqft" type="number" min={0} step={1} defaultValue={row.shadow_free_sqft ?? ""} disabled={!canEdit} />
+        </Field>
+        <Field label="Azimuth (° from N, 180 = South)" htmlFor={`az-${row.id}`}>
+          <Input id={`az-${row.id}`} name="azimuth_deg" type="number" min={0} max={360} step={0.5} defaultValue={row.azimuth_deg ?? ""} disabled={!canEdit} />
+        </Field>
+        <Field label="Tilt (°)" htmlFor={`tilt-${row.id}`}>
+          <Input id={`tilt-${row.id}`} name="tilt_deg" type="number" min={0} max={90} step={0.5} defaultValue={row.tilt_deg ?? ""} disabled={!canEdit} />
+        </Field>
+        <Field label="DC cable run (m)" htmlFor={`cable-${row.id}`}>
+          <Input id={`cable-${row.id}`} name="dc_cable_run_m" type="number" min={0} step={0.5} defaultValue={row.dc_cable_run_m ?? ""} disabled={!canEdit} />
+        </Field>
+        <Field label="Earthing feasible?" htmlFor={`earth-${row.id}`}>
+          <NativeSelect
+            id={`earth-${row.id}`}
+            name="earthing_feasible"
+            defaultValue={row.earthing_feasible == null ? "" : row.earthing_feasible ? "yes" : "no"}
+            disabled={!canEdit}
+          >
+            <option value="">Not assessed</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </NativeSelect>
+        </Field>
+        <Field label="Earthing notes" htmlFor={`en-${row.id}`} className="sm:col-span-2">
+          <Input id={`en-${row.id}`} name="earthing_notes" defaultValue={row.earthing_notes ?? ""} disabled={!canEdit} />
+        </Field>
+        <Field label="Structure / civil notes" htmlFor={`sn-${row.id}`} className="sm:col-span-2">
+          <Textarea id={`sn-${row.id}`} name="structure_notes" rows={2} defaultValue={row.structure_notes ?? ""} disabled={!canEdit} />
+        </Field>
+        {canEdit && (
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
+            {row.status !== "completed" ? (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="complete" className="size-4 accent-[var(--primary)]" /> Mark survey completed
+              </label>
+            ) : (
+              <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                <CheckCircle2 className="size-4 text-emerald-600" /> Survey completed
+              </span>
+            )}
+            <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save survey"}</Button>
+          </div>
+        )}
+        {row.shadow_free_sqft ? (
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            Roof capacity estimate: ~{formatNumber(Number(row.shadow_free_sqft) / 75, 1)} kWp at ≈75 sq. ft./kWp
+            {row.lead?.monthly_bill_pkr ? ` · monthly bill ${formatPKR(row.lead.monthly_bill_pkr)}` : ""}
+          </p>
+        ) : null}
+      </form>
+
+      <div className="space-y-5">
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">Engineering sign-off</h3>
+          <div className="flex items-center gap-3 rounded-lg border p-3">
+            <Switch
+              checked={row.engineering_signoff}
+              disabled={!canSignOff || signing}
+              onCheckedChange={(v) => startSign(async () => toastResult(await setEngineeringSignoff(row.id, v)))}
+              aria-label="Engineering sign-off"
+            />
+            <div className="text-sm">
+              {row.engineering_signoff ? (
+                <>
+                  Approved by <span className="font-medium">{row.signedOffByName ?? "engineer"}</span>
+                  <div className="text-xs text-muted-foreground">{formatDate(row.signed_off_at)}</div>
+                </>
+              ) : (
+                <span className="text-muted-foreground">{canSignOff ? "Toggle to approve design" : "Engineer approval pending"}</span>
+              )}
+            </div>
+          </div>
+        </section>
+        <FileSection row={row} canEdit={canEdit} />
+      </div>
+    </div>
   );
 }
 

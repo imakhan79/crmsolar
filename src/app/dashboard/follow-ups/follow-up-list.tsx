@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { AlarmClock, CalendarCheck2, Check, History, Phone } from "lucide-react";
 import { rescheduleFollowUp } from "@/lib/actions/followups";
@@ -131,7 +132,7 @@ export function FollowUpList({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">{i.lead.customer_name}</span>
+                          <Link href={`/dashboard/leads/${i.lead.id}`} className="font-medium hover:text-primary hover:underline">{i.lead.customer_name}</Link>
                           <Badge variant="outline" className="text-[10px]">{leadStageLabel(i.lead.stage)}</Badge>
                           {showBranch && <span className="text-xs text-muted-foreground">{branchName(i.lead.branch_id)}</span>}
                         </div>

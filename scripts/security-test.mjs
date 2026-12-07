@@ -19,21 +19,19 @@ let fails = 0;
 
 async function q(label, u, sql, p = [], expect) {
   let res, ok;
+  // Setup and cleanup are batched into single round trips (the run is long over a remote link).
+  const claims = JSON.stringify({ sub: U[u], role: "authenticated" }).replaceAll("'", "''");
   try {
-    await c.query("reset role");
-    await c.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: U[u], role: "authenticated" })]);
-    await c.query("set local role authenticated");
+    await c.query(`reset role; select set_config('request.jwt.claims', '${claims}', true); set local role authenticated`);
     const r = await c.query(sql, p);
     res = r.rows[0] ?? {};
     ok = true;
-    await c.query("release savepoint sp");
+    await c.query("release savepoint sp; reset role; savepoint sp");
   } catch (e) {
     res = e.message;
     ok = false;
-    await c.query("rollback to savepoint sp");
+    await c.query("rollback to savepoint sp; reset role; savepoint sp");
   }
-  await c.query("reset role");
-  await c.query("savepoint sp");
   const pass = expect === undefined ? true : expect === "deny" ? !ok || res.n === "0" : ok && (typeof expect === "function" ? expect(res) : true);
   if (!pass) fails++;
   console.log(pass ? "PASS" : "FAIL", label.padEnd(44), typeof res === "string" ? res : JSON.stringify(res));
@@ -270,6 +268,46 @@ await q("   receive 1", "lhr.manager", "select public.receive_purchase_order($1,
 await q("   close short with reason", "lhr.manager", "update purchase_orders set status='received', close_reason='Supplier out of stock' where id=$1 returning status", [po2.id], (r) => r.status === "received");
 const po3 = await q("draft PO can be deleted", "lhr.manager", "insert into purchase_orders(supplier_id,branch_id) values($1,1) returning id", [sup.id], (r) => !!r.id);
 await q("   delete it", "lhr.manager", n("delete from purchase_orders where id=$1"), [po3.id], (r) => r.n === "1");
+
+console.log("--- AMC contracts (015)");
+const amcCols = "project_id,branch_id,customer_name,start_date,end_date,visits_per_year,fee_pkr";
+const amc = (proj, branch, start = "current_date", end = "current_date+364") => `insert into amc_contracts(${amcCols},contract_no,status) values(${proj},${branch},'',${start},${end},4,40000,'HACK','cancelled') returning id, branch_id, brand, contract_no, status, customer_name, end_date`;
+await q("engineer sells an AMC", "lhr.engineer", amc(`'${pj.id}'`, 1), [], "deny");
+await q("KHI manager AMC on LHR project", "khi.manager", amc(`'${pj.id}'`, 4), [], "deny");
+const ac = await q("sales sells AMC on project (copied, forced)", "lhr.sales", amc(`'${pj.id}'`, 4), [], (r) => r.branch_id === 1 && r.brand === "ae_power" && r.status === "active" && r.contract_no.startsWith("AEP-AMC-") && r.customer_name === "Audit");
+await q("   4 visits, first on the start date", "lhr.sales", "select count(*) n, min(due_on) = current_date first, max(due_on) - min(due_on) between 270 and 275 spread from amc_visits where contract_id=$1", [ac.id], (r) => r.n === "4" && r.first === true && r.spread === true);
+const v1 = (await c.query("select id from amc_visits where contract_id=$1 and visit_no=1", [ac.id])).rows[0];
+const v2 = (await c.query("select id from amc_visits where contract_id=$1 and visit_no=2", [ac.id])).rows[0];
+await q("sales completes a visit", "lhr.sales", n("update amc_visits set status='done' where id=$1"), [v1.id], "deny");
+await q("engineer completes in the future", "lhr.engineer", n("update amc_visits set status='done', done_on=current_date+5 where id=$1"), [v1.id], "deny");
+await q("engineer completes visit 1 (stamped)", "lhr.engineer", "update amc_visits set status='done', done_by=$2, notes='Cleaned 18 panels' where id=$1 returning done_on = current_date today, done_by = auth.uid() me", [v1.id, U["admin"]], (r) => r.today === true && r.me === true);
+await q("engineer reopens a done visit", "lhr.engineer", n("update amc_visits set status='scheduled' where id=$1"), [v1.id], "deny");
+await q("engineer moves a done visit", "lhr.engineer", n("update amc_visits set due_on=due_on+1 where id=$1"), [v1.id], "deny");
+await q("manager reopens it", "lhr.manager", "update amc_visits set status='scheduled' where id=$1 returning done_on is null cleared", [v1.id], (r) => r.cleared === true);
+await q("   and it's done again", "lhr.engineer", "update amc_visits set status='done' where id=$1 returning status", [v1.id], (r) => r.status === "done");
+await q("support skips without a reason", "lhr.support", n("update amc_visits set status='skipped' where id=$1"), [v2.id], "deny");
+await q("engineer reschedules past the term", "lhr.engineer", n("update amc_visits set due_on=current_date+400 where id=$1"), [v2.id], "deny");
+await q("engineer assigns KHI staff", "lhr.engineer", n(`update amc_visits set assigned_to='${U["khi.support"]}' where id=$1`), [v2.id], "deny");
+await q("support reschedules + assigns engineer", "lhr.support", "update amc_visits set due_on=current_date+30, assigned_to=$2 where id=$1 returning assigned_to = $2 ok", [v2.id, U["lhr.engineer"]], (r) => r.ok === true);
+await q("support adds an extra visit", "lhr.support", "insert into amc_visits(contract_id,branch_id,visit_no,due_on,status) values($1,4,99,current_date+10,'done') returning visit_no, status, branch_id", [ac.id], (r) => r.visit_no === 5 && r.status === "scheduled" && r.branch_id === 1);
+await q("sales changes the term", "lhr.sales", "update amc_contracts set end_date=end_date+300, visits_per_year=12 where id=$1 returning visits_per_year", [ac.id], (r) => r.visits_per_year === 4);
+await q("sales records fee received", "lhr.sales", "update amc_contracts set fee_received_on=current_date, fee_reference='CHQ-1' where id=$1 returning fee_reference", [ac.id], (r) => r.fee_reference === "CHQ-1");
+await q("KHI manager can't see the AMC", "khi.manager", "select count(*) n from amc_contracts where id=$1", [ac.id], (r) => r.n === "0");
+await q("manager deletes AMC with a done visit", "lhr.manager", n("delete from amc_contracts where id=$1"), [ac.id], "deny");
+const ren = `insert into amc_contracts(${amcCols},renewed_from) values('${pj.id}',1,'',(select end_date+1 from amc_contracts where id=$1),(select end_date+365 from amc_contracts where id=$1),4,45000,$1) returning id, contract_no`;
+const ac2 = await q("sales renews for the next year", "lhr.sales", ren, [ac.id], (r) => !!r.id && r.contract_no.startsWith("AEP-AMC-"));
+await q("renew the same contract twice", "lhr.sales", ren, [ac.id], "deny");
+await q("cancel without a reason", "lhr.sales", n("update amc_contracts set status='cancelled' where id=$1"), [ac2.id], "deny");
+await q("support cancels the renewal", "lhr.support", "update amc_contracts set status='cancelled', cancel_reason='Customer declined' where id=$1 returning cancelled_at is not null c", [ac2.id], (r) => r.c === true);
+await q("   its visits are skipped", "lhr.support", "select count(*) filter (where status='scheduled') s, count(*) filter (where status='skipped') k from amc_visits where contract_id=$1", [ac2.id], (r) => r.s === "0" && Number(r.k) > 0);
+await q("complete a visit on a cancelled AMC", "lhr.engineer", n("update amc_visits set status='done' where contract_id=$1"), [ac2.id], "deny");
+await q("reactivate a cancelled AMC", "lhr.manager", n("update amc_contracts set status='active' where id=$1"), [ac2.id], "deny");
+const walk = await q("support sells walk-in AMC (no project)", "lhr.support", "insert into amc_contracts(branch_id,customer_name,phone,start_date,end_date,visits_per_year,fee_pkr) values(1,'Walk-in Audit','0304',current_date,current_date+180,12,30000) returning id, brand, (select count(*) from amc_visits where contract_id=amc_contracts.id) v", [], (r) => r.brand === "ae_power" && !!r.id);
+await q("   6 visits over 6 months at 12/yr", "lhr.support", "select count(*) n from amc_visits where contract_id=$1", [walk.id], (r) => r.n === "6");
+await q("support sells walk-in AMC in KHI", "lhr.support", "insert into amc_contracts(branch_id,customer_name,start_date,end_date,visits_per_year) values(4,'x',current_date,current_date+30,1) returning id", [], "deny");
+await q("end before start", "lhr.support", "insert into amc_contracts(branch_id,customer_name,start_date,end_date,visits_per_year) values(1,'x',current_date,current_date-1,1) returning id", [], "deny");
+await q("support deletes a contract", "lhr.support", n("delete from amc_contracts where id=$1"), [walk.id], "deny");
+await q("manager deletes unused walk-in AMC", "lhr.manager", n("delete from amc_contracts where id=$1"), [walk.id], (r) => r.n === "1");
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 await c.query("rollback");

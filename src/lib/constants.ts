@@ -1,5 +1,6 @@
 import type {
   AccountKind,
+  AmcVisitStatus,
   AppRole,
   Brand,
   EquipmentType,
@@ -231,6 +232,14 @@ export const PO_STATUSES: { value: PoStatus; label: string }[] = [
 ];
 export const OPEN_PO_STATUSES: PoStatus[] = ["draft", "ordered", "partially_received"];
 
+export const AMC_VISIT_STATUSES: { value: AmcVisitStatus; label: string }[] = [
+  { value: "scheduled", label: "Scheduled" },
+  { value: "done", label: "Done" },
+  { value: "skipped", label: "Skipped" },
+];
+/** Contracts ending within this many days show as due for renewal. */
+export const AMC_RENEWAL_DAYS = 45;
+
 /** What the buyer still owes on a confirmed or later order (negative: a refund is due). */
 export const orderBalance = (o: { total_pkr: number; paid_pkr: number; returned_pkr?: number | null }) =>
   Number(o.total_pkr) - Number(o.returned_pkr ?? 0) - Number(o.paid_pkr);
@@ -254,6 +263,10 @@ export const CAN = {
   stock: ["super_admin", "branch_manager"] as AppRole[],
   /** Suppliers, purchase orders and receiving goods against them (supplier costs stay with managers). */
   purchasing: ["super_admin", "branch_manager"] as AppRole[],
+  /** Sell, edit, renew and cancel AMC contracts (mirrors RLS). */
+  amc: ["super_admin", "branch_manager", "sales_exec", "support_agent"] as AppRole[],
+  /** Run AMC visits: assign, reschedule, complete, skip. */
+  amcVisits: ["super_admin", "branch_manager", "support_agent", "engineer"] as AppRole[],
   /** Customer receipts against installation projects. */
   projectPayments: ["super_admin", "branch_manager", "sales_exec"] as AppRole[],
 };
