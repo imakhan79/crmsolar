@@ -179,6 +179,16 @@ void p2;
 const t2 = await q("support logs ticket by serial (brand)", "lhr.support", "insert into tickets(branch_id,customer_name,category,unit_id) select 1,'Audit Dealer','fusionsolar_alarm',id from equipment_units where serial_no='AUD-S-1' returning brand, ticket_no", [], (r) => r.brand === "ae_solar" && r.ticket_no.startsWith("AES-T-"));
 void t2;
 
+console.log("--- order documents (016)");
+await q("dispatched order has invoice + challan no.", "lhr.sales", "select invoice_no, challan_no from sales_orders where id=$1", [so.id], (r) => /^AES-INV-\d{4}-\d+$/.test(r.invoice_no ?? "") && /^AES-DC-\d{4}-\d+$/.test(r.challan_no ?? ""));
+await q("sales forges invoice no.", "lhr.sales", "update sales_orders set invoice_no='HACK', challan_no='HACK' where id=$1 returning invoice_no <> 'HACK' and challan_no <> 'HACK' kept", [so.id], (r) => r.kept === true);
+await q("   second dispatch got its own numbers", "lhr.sales", "select count(distinct invoice_no) n from sales_orders where id in ($1,$2)", [so.id, so2.id], (r) => r.n === "2");
+const so3 = await q("new order can't carry an invoice no.", "lhr.sales", "insert into sales_orders(account_id,branch_id,invoice_no,challan_no) values($1,1,'X','Y') returning id, invoice_no, challan_no", [acc.id], (r) => r.invoice_no === null && r.challan_no === null);
+await q("   add line + confirm", "lhr.sales", `with i as (insert into sales_order_items(order_id,branch_id,equipment_id,qty,unit_price_pkr) values($1,0,${INV5},1,100000) returning 1) select 1 one`, [so3.id], (r) => r.one === 1);
+await q("   confirm (no invoice yet)", "lhr.sales", "update sales_orders set status='confirmed' where id=$1 returning invoice_no", [so3.id], (r) => r.invoice_no === null);
+const r1 = await q("payment gets a receipt no. (forced)", "lhr.sales", "insert into order_payments(order_id,branch_id,amount_pkr,receipt_no) values($1,1,1000,'HACK') returning receipt_no", [so3.id], (r) => /^AES-RCP-\d{4}-\d+$/.test(r.receipt_no ?? ""));
+await q("   next receipt is a new number", "lhr.sales", "insert into order_payments(order_id,branch_id,amount_pkr) values($1,1,500) returning receipt_no <> $2 differs", [so3.id, r1.receipt_no], (r) => r.differs === true);
+
 console.log("--- lead to account (009)");
 const tl = await q("sales creates trade lead", "lhr.sales", "insert into leads(branch_id,customer_name,phone,disco,brand,city,assigned_to) values(1,'Convert Me','0301','LESCO','ae_solar','Lahore',auth.uid()) returning id", [], (r) => !!r.id);
 await q("support agent converts lead", "lhr.support", "select public.convert_lead_to_account($1) id", [tl.id], "deny");

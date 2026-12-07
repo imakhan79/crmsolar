@@ -79,7 +79,7 @@ export function AccountsTable({
               return (
                 <TableRow key={a.id} className={a.is_active ? undefined : "opacity-60"}>
                   <TableCell>
-                    <Link href={`/dashboard/orders?account=${a.id}`} className="font-medium hover:underline">
+                    <Link href={`/dashboard/accounts/${a.id}`} className="font-medium hover:underline">
                       {a.name}
                     </Link>
                     <div className="text-xs text-muted-foreground">

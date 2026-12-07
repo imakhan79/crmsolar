@@ -19,6 +19,7 @@ import { OrderActions } from "./order-actions";
 import { PaymentPanel, ReturnsPanel, type PaymentRow, type ReturnableLine, type ReturnRow } from "./order-money";
 import { OrderLinesEditor, OrderTermsForm, type CatalogOption, type LineRow } from "./order-lines";
 import { OrderSerials, type SerialLine } from "./order-serials";
+import { ChallanDoc, DocTabs, InvoiceDoc, ReceiptDoc, type DocContext, type DocKind } from "./documents";
 
 export const metadata: Metadata = { title: "Sales Order" };
 
@@ -78,8 +79,9 @@ const spec = (e: ItemRow["equipment"]) => {
   return [type, rating, e.tier, `${e.warranty_years}-yr warranty`].filter(Boolean).join(" · ");
 };
 
-async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
+async function OrderContent({ params, searchParams }: PageProps<"/dashboard/orders/[id]">) {
   const { id } = await params;
+  const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const profile = await requireProfile();
   const supabase = await createClient();
@@ -98,7 +100,7 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
       .order("serial_no"),
     supabase
       .from("order_payments")
-      .select("id, amount_pkr, paid_on, method, reference, created_by, created_at")
+      .select("id, receipt_no, amount_pkr, paid_on, method, reference, created_by, created_at")
       .eq("order_id", id)
       .order("paid_on")
       .order("created_at"),
@@ -139,6 +141,7 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
   const balance = orderBalance(o);
   const payments: PaymentRow[] = (paymentRows ?? []).map((p) => ({
     id: p.id,
+    receipt_no: p.receipt_no,
     amount_pkr: Number(p.amount_pkr),
     paid_on: p.paid_on,
     method: p.method,
@@ -184,10 +187,42 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
     price: Number(c.unit_price_pkr),
   }));
 
+  // Which document to show and print: the quotation / sales order, or the paperwork issued later.
+  const requested = (["invoice", "challan", "receipt"] as const).find((d) => d === sp.doc);
+  const receiptId = typeof sp.payment === "string" ? sp.payment : null;
+  const receiptPayment = requested === "receipt" ? payments.find((p) => p.id === receiptId) : undefined;
+  const doc: DocKind =
+    requested === "invoice" && o.invoice_no ? "invoice"
+    : requested === "challan" && o.challan_no ? "challan"
+    : receiptPayment ? "receipt"
+    : "order";
+  const ctx: DocContext = {
+    brand: o.brand,
+    orderNo: o.order_no,
+    orderId: o.id,
+    address,
+    phone,
+    account: o.account,
+    lines,
+    serials: serialLines.map((l) => ({ label: l.label, serials: l.units.map((u) => u.serial_no) })),
+    subtotal: Number(o.subtotal_pkr),
+    discount: Number(o.discount_pkr),
+    total,
+    returned,
+    paid,
+    notes: o.notes,
+  };
+  const paidBefore = receiptPayment ? payments.slice(0, payments.indexOf(receiptPayment)).reduce((s, p) => s + Number(p.amount_pkr), 0) : 0;
+
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <BackLink />
+        <div className="flex flex-wrap items-center gap-1">
+          <BackLink />
+          <Link href={`/dashboard/accounts/${o.account.id}`} className={buttonVariants({ variant: "ghost" })}>
+            {o.account.name}
+          </Link>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {o.account.phone && (
             <WhatsAppButton
@@ -259,6 +294,21 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
         <OrderSerials orderId={o.id} lines={serialLines} canEdit={canEdit} />
       )}
 
+      <DocTabs
+        orderId={o.id}
+        current={doc}
+        isQuote={isQuote}
+        invoiceNo={o.invoice_no}
+        challanNo={o.challan_no}
+        receipts={payments.map((p) => ({ id: p.id, receipt_no: p.receipt_no }))}
+        paymentId={receiptPayment?.id}
+      />
+
+      {doc === "invoice" && <InvoiceDoc ctx={ctx} invoiceNo={o.invoice_no!} dispatchedAt={o.dispatched_at} />}
+      {doc === "challan" && <ChallanDoc ctx={ctx} challanNo={o.challan_no!} invoiceNo={o.invoice_no} dispatchedAt={o.dispatched_at} />}
+      {doc === "receipt" && receiptPayment && <ReceiptDoc ctx={ctx} payment={receiptPayment} paidBefore={paidBefore} />}
+
+      {doc === "order" && (
       <article className="quotation space-y-6 rounded-xl border bg-white p-8 text-[13px] text-zinc-900 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <header className={`flex flex-wrap items-start justify-between gap-4 border-b-4 pb-4 ${accent.border}`}>
           <div>
@@ -404,6 +454,7 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
           </div>
         </footer>
       </article>
+      )}
     </div>
   );
 }

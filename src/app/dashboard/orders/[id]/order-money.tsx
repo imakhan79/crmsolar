@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
+import Link from "next/link";
 import { Trash2, Undo2 } from "lucide-react";
 import { addPayment, deletePayment, recordReturn } from "@/lib/actions/orders";
 import { PAYMENT_METHODS, labelOf } from "@/lib/constants";
@@ -16,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 export type PaymentRow = {
   id: string;
+  receipt_no: string;
   amount_pkr: number;
   paid_on: string;
   method: PaymentMethod;
@@ -95,7 +97,12 @@ export function PaymentPanel({
             {payments.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
                 <div className="min-w-0">
-                  <div className="font-medium tabular-nums">{formatPKR(p.amount_pkr)}</div>
+                  <div className="font-medium tabular-nums">
+                    {formatPKR(p.amount_pkr)}{" "}
+                    <Link href={`/dashboard/orders/${orderId}?doc=receipt&payment=${p.id}`} scroll={false} className="font-mono text-xs font-normal text-primary hover:underline">
+                      {p.receipt_no}
+                    </Link>
+                  </div>
                   <div className="truncate text-xs text-muted-foreground">
                     {formatDate(p.paid_on)} · {labelOf(PAYMENT_METHODS, p.method)}
                     {p.reference ? ` · ${p.reference}` : ""}

@@ -49,3 +49,39 @@ export function daysUntil(d: string | Date | null | undefined, now = Date.now())
 export function nowMs() {
   return Date.now();
 }
+
+const ONES = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+
+function below1000(n: number): string {
+  const h = Math.floor(n / 100);
+  const r = n % 100;
+  const rest = r < 20 ? ONES[r] : `${TENS[Math.floor(r / 10)]}${r % 10 ? `-${ONES[r % 10]}` : ""}`;
+  return [h ? `${ONES[h]} hundred` : "", rest].filter(Boolean).join(" ");
+}
+
+/** Whole number in words, Pakistani grouping: 1,250,000 -> "twelve lakh fifty thousand". */
+function integerInWords(n: number): string {
+  if (n === 0) return "zero";
+  const parts: string[] = [];
+  const crore = Math.floor(n / 1e7);
+  if (crore) parts.push(`${integerInWords(crore)} crore`);
+  let rest = n % 1e7;
+  const lakh = Math.floor(rest / 1e5);
+  if (lakh) parts.push(`${below1000(lakh)} lakh`);
+  rest %= 1e5;
+  const thousand = Math.floor(rest / 1000);
+  if (thousand) parts.push(`${below1000(thousand)} thousand`);
+  rest %= 1000;
+  if (rest) parts.push(below1000(rest));
+  return parts.join(" ");
+}
+
+/** For receipts and invoices: "Twelve lakh fifty thousand rupees only" (paisa when there are any). */
+export function amountInWords(amount: number | null | undefined) {
+  const v = Math.round(Math.abs(Number(amount ?? 0)) * 100);
+  const rupees = Math.floor(v / 100);
+  const paisa = v % 100;
+  const words = `${integerInWords(rupees)} rupee${rupees === 1 ? "" : "s"}${paisa ? ` and ${integerInWords(paisa)} paisa` : ""} only`;
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

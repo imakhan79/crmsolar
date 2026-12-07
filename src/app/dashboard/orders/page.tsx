@@ -163,7 +163,9 @@ async function OrdersContent({ searchParams }: PageProps<"/dashboard/orders">) {
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <div className="font-medium">{acc?.name}</div>
+                    {acc ? (
+                      <Link href={`/dashboard/accounts/${acc.id}`} className="font-medium hover:text-primary hover:underline">{acc.name}</Link>
+                    ) : null}
                     {acc?.city && <div className="text-xs text-muted-foreground">{acc.city}</div>}
                   </TableCell>
                   {!brand && <TableCell><BrandBadge brand={o.brand} /></TableCell>}

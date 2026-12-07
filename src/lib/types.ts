@@ -311,6 +311,9 @@ export interface SalesOrder {
   paid_pkr: number;
   /** Credit for goods returned, at the discounted line price (kept by the database). */
   returned_pkr: number;
+  /** Given by the database when the order is dispatched. */
+  invoice_no: string | null;
+  challan_no: string | null;
   valid_until: string;
   notes: string | null;
   cancel_reason: string | null;
@@ -337,6 +340,8 @@ export type PaymentMethod = "cash" | "bank_transfer" | "cheque" | "online";
 export interface OrderPayment {
   id: string;
   order_id: string;
+  /** Given by the database when the payment is recorded. */
+  receipt_no: string;
   amount_pkr: number;
   paid_on: string;
   method: PaymentMethod;
