@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLiveDueCount } from "@/lib/due-count-store";
 import {
+  BarChart3,
   Boxes,
   Building2,
   CalendarCheck,
@@ -39,6 +40,9 @@ const NAV = [
   { href: "/dashboard/stock", label: "Stock", icon: Boxes },
 ];
 
+/** Managers and super admins (mirrors CAN.reports). */
+const REPORTS = { href: "/dashboard/reports", label: "Reports", icon: BarChart3 };
+
 /** Supplier costs stay with managers (mirrors CAN.purchasing). */
 const PURCHASING = { href: "/dashboard/purchasing", label: "Purchasing", icon: ShoppingCart };
 
@@ -49,7 +53,7 @@ export function SidebarNav({
   onNavigate,
 }: {
   isSuperAdmin: boolean;
-  /** Branch managers and super admins see Purchasing. */
+  /** Branch managers and super admins see Reports and Purchasing. */
   canPurchase?: boolean;
   /** The user's follow-ups that are overdue or due today. */
   dueCount?: number;
@@ -57,7 +61,9 @@ export function SidebarNav({
 }) {
   const pathname = usePathname();
   const due = useLiveDueCount(dueCount);
-  const trade = canPurchase ? [...NAV, PURCHASING] : NAV;
+  // Managers (canPurchase) also get Reports, right after the dashboard.
+  const base = canPurchase ? [NAV[0], REPORTS, ...NAV.slice(1)] : NAV;
+  const trade = canPurchase ? [...base, PURCHASING] : base;
   const items = isSuperAdmin
     ? [
         ...trade,

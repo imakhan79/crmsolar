@@ -8,6 +8,7 @@ import { formatDate, formatPKR } from "@/lib/format";
 import type { OrderStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/app/page-header";
+import { ExportLink } from "@/components/app/export-link";
 import { TableSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { BrandFilter } from "@/components/app/brand-filter";
@@ -90,6 +91,7 @@ async function OrdersContent({ searchParams }: PageProps<"/dashboard/orders">) {
       >
         <BrandFilter />
         {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
+        <ExportLink kind="orders" searchParams={{ ...sp, status: view }} />
         {canEdit && (
           <NewOrderDialog
             defaultAccountId={accountId ?? undefined}

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { brandFromCode, brandName, branchName, CAN } from "@/lib/constants";
 import type { Ticket } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { ExportLink } from "@/components/app/export-link";
 import { CardListSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { BrandFilter } from "@/components/app/brand-filter";
@@ -66,6 +67,7 @@ async function SupportContent({ searchParams }: PageProps<"/dashboard/support">)
       >
         <BrandFilter />
         {profile.role === "super_admin" && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
+        <ExportLink kind="tickets" searchParams={sp} />
         {CAN.createTickets.includes(profile.role) && (
           <NewTicketDialog
             projects={(projects ?? []).map((p) => ({ id: p.id, label: `${p.customer_name} · ${p.project_no}${brand ? "" : ` · ${brandName(p.brand)}`}`, branch_id: p.branch_id }))}

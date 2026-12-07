@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { brandFromCode, brandName, branchName, CAN, orderBalance } from "@/lib/constants";
 import type { Account } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { ExportLink } from "@/components/app/export-link";
 import { TableSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { BrandFilter } from "@/components/app/brand-filter";
@@ -88,6 +89,7 @@ async function AccountsContent({ searchParams }: PageProps<"/dashboard/accounts"
       >
         <BrandFilter />
         {isSuperAdmin && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
+        <ExportLink kind="accounts" searchParams={sp} />
         {canEdit && (
           <AccountDialog isSuperAdmin={isSuperAdmin} defaultBranchId={branchId ?? profile.branch_id} defaultBrand={brand ?? "ae_solar"} />
         )}

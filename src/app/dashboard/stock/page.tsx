@@ -7,6 +7,7 @@ import { BRANCHES, branchName, CAN, STOCK_MOVE_KINDS, labelOf } from "@/lib/cons
 import { formatDateTime, formatNumber, formatPKRCompact } from "@/lib/format";
 import type { Equipment, StockMoveKind } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { ExportLink } from "@/components/app/export-link";
 import { TableSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,6 +91,7 @@ async function StockContent({ searchParams }: PageProps<"/dashboard/stock">) {
         description={`${branchId ? branchName(branchId) : "All branches"} · on-hand units; dispatching an order takes stock automatically`}
       >
         {isSuperAdmin && <BranchFilter value={typeof sp.branch === "string" ? sp.branch : null} />}
+        <ExportLink kind="stock" searchParams={sp} />
         {canStock && (
           <>
             <TransferDialog items={options} isSuperAdmin={isSuperAdmin} defaultBranchId={home} />

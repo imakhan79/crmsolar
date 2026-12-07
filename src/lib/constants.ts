@@ -261,6 +261,8 @@ export const CAN = {
   trade: ["super_admin", "branch_manager", "sales_exec"] as AppRole[],
   /** Stock receipts, adjustments and transfers. */
   stock: ["super_admin", "branch_manager"] as AppRole[],
+  /** Reports across sales, collections, receivables and stock. */
+  reports: ["super_admin", "branch_manager"] as AppRole[],
   /** Suppliers, purchase orders and receiving goods against them (supplier costs stay with managers). */
   purchasing: ["super_admin", "branch_manager"] as AppRole[],
   /** Sell, edit, renew and cancel AMC contracts (mirrors RLS). */
