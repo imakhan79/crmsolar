@@ -15,6 +15,7 @@ import {
   OPEN_TICKET_STATUSES,
   TICKET_CATEGORIES,
   labelOf,
+  orderBalance,
 } from "@/lib/constants";
 import { daysSince, formatNumber, formatPKRCompact, nowMs } from "@/lib/format";
 import type { LeadStage, NetMeteringStage, TicketCategory } from "@/lib/types";
@@ -90,7 +91,7 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
   }
   // AE Solar trading: orders (not when only AE Power is shown) and branch stock.
   const showTrading = brand !== "ae_power";
-  let ordersQ = supabase.from("sales_orders").select("status, total_pkr, paid_pkr, dispatched_at").neq("status", "cancelled");
+  let ordersQ = supabase.from("sales_orders").select("status, total_pkr, paid_pkr, returned_pkr, dispatched_at").neq("status", "cancelled");
   let stockQ = supabase.from("stock_levels").select("branch_id, equipment_id, on_hand");
   if (branchId) {
     ordersQ = ordersQ.eq("branch_id", branchId);
@@ -124,7 +125,7 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
   const breached = tickets.filter((t) => new Date(t.sla_due_at).getTime() < now);
 
   // Trading KPIs
-  const orders = (ordersRes.data ?? []) as { status: string; total_pkr: number; paid_pkr: number; dispatched_at: string | null }[];
+  const orders = (ordersRes.data ?? []) as { status: string; total_pkr: number; paid_pkr: number; returned_pkr: number; dispatched_at: string | null }[];
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
@@ -132,10 +133,10 @@ async function DashboardContent({ searchParams }: PageProps<"/dashboard">) {
   const quotes = orders.filter((o) => o.status === "quotation");
   const salesThisMonth = orders
     .filter((o) => o.dispatched_at && new Date(o.dispatched_at) >= monthStart)
-    .reduce((s, o) => s + Number(o.total_pkr), 0);
+    .reduce((s, o) => s + Number(o.total_pkr) - Number(o.returned_pkr), 0);
   const receivables = orders
     .filter((o) => o.status !== "quotation")
-    .reduce((s, o) => s + Number(o.total_pkr) - Number(o.paid_pkr), 0);
+    .reduce((s, o) => s + Math.max(orderBalance(o), 0), 0);
   const catalogInfo = new Map(
     ((catalogRes.data ?? []) as { id: string; unit_price_pkr: number; reorder_level: number }[]).map((c) => [c.id, c])
   );

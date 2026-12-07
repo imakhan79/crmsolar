@@ -17,14 +17,32 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 
+/** Starting values when revising an issued quotation (its lead is fixed). */
+export type RevisionStart = {
+  id: string;
+  proposalNo: string;
+  monthlyBill: number;
+  tariff: number;
+  targetKw: number;
+  panelId: string;
+  inverterId: string | null;
+  batteryId: string | null;
+  batteryQty: number;
+  netMetering: boolean;
+  discount: number;
+  notes: string;
+};
+
 export function ProposalBuilder({
   leads,
   catalog,
   initialLeadId,
+  revision,
 }: {
   leads: { id: string; label: string; monthlyBill: number }[];
   catalog: Equipment[];
   initialLeadId?: string;
+  revision?: RevisionStart;
 }) {
   const router = useRouter();
   const panels = catalog.filter((c) => c.type === "panel");
@@ -33,17 +51,19 @@ export function ProposalBuilder({
 
   const firstLead = leads.find((l) => l.id === initialLeadId) ?? leads[0];
   const [leadId, setLeadId] = useState(firstLead?.id ?? "");
-  const [bill, setBill] = useState(firstLead?.monthlyBill || 50000);
-  const [tariff, setTariff] = useState(SIZING_DEFAULTS.tariffPkrPerKwh);
-  const [targetKw, setTargetKw] = useState<number | "">("");
-  const [panelId, setPanelId] = useState(panels[0]?.id ?? "");
-  const [inverterId, setInverterId] = useState<string>("auto");
-  const [withBattery, setWithBattery] = useState(false);
-  const [batteryId, setBatteryId] = useState(batteries[0]?.id ?? "");
-  const [batteryQty, setBatteryQty] = useState(1);
-  const [netMetering, setNetMetering] = useState(true);
-  const [discount, setDiscount] = useState(0);
-  const [notes, setNotes] = useState("");
+  // A revision starts from the original; items no longer on sale fall back to the defaults.
+  const has = (list: Equipment[], id: string | null | undefined) => !!id && list.some((e) => e.id === id);
+  const [bill, setBill] = useState(revision?.monthlyBill || firstLead?.monthlyBill || 50000);
+  const [tariff, setTariff] = useState(revision?.tariff ?? SIZING_DEFAULTS.tariffPkrPerKwh);
+  const [targetKw, setTargetKw] = useState<number | "">(revision?.targetKw ?? "");
+  const [panelId, setPanelId] = useState(has(panels, revision?.panelId) ? revision!.panelId : (panels[0]?.id ?? ""));
+  const [inverterId, setInverterId] = useState<string>(has(inverters, revision?.inverterId) ? revision!.inverterId! : "auto");
+  const [withBattery, setWithBattery] = useState(has(batteries, revision?.batteryId) && (revision?.batteryQty ?? 0) > 0);
+  const [batteryId, setBatteryId] = useState(has(batteries, revision?.batteryId) ? revision!.batteryId! : (batteries[0]?.id ?? ""));
+  const [batteryQty, setBatteryQty] = useState(Math.max(1, revision?.batteryQty ?? 1));
+  const [netMetering, setNetMetering] = useState(revision?.netMetering ?? true);
+  const [discount, setDiscount] = useState(revision?.discount ?? 0);
+  const [notes, setNotes] = useState(revision?.notes ?? "");
   const [pending, startTransition] = useTransition();
 
   const panel = panels.find((p) => p.id === panelId) ?? null;
@@ -98,6 +118,7 @@ export function ProposalBuilder({
         includeNetMetering: netMetering,
         discountPkr: discount,
         notes,
+        reviseOf: revision?.id ?? null,
       });
       toastResult(res);
       if (res.ok && res.id) router.push(`/dashboard/proposals/${res.id}`);
@@ -117,7 +138,7 @@ export function ProposalBuilder({
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
             <Field label="Lead" htmlFor="lead" className="sm:col-span-2">
-              <NativeSelect id="lead" value={leadId} onChange={(e) => selectLead(e.target.value)}>
+              <NativeSelect id="lead" value={leadId} onChange={(e) => selectLead(e.target.value)} disabled={!!revision}>
                 {leads.map((l) => (
                   <option key={l.id} value={l.id}>{l.label}</option>
                 ))}
@@ -254,7 +275,7 @@ export function ProposalBuilder({
               Final prices are recalculated on the server.
             </p>
             <Button className="h-10 w-full" onClick={submit} disabled={pending || !panel || !inverter || r.total <= 0}>
-              {pending ? "Generating…" : "Generate quotation"}
+              {pending ? "Generating…" : revision ? `Issue revision of ${revision.proposalNo}` : "Generate quotation"}
             </Button>
           </CardContent>
         </Card>

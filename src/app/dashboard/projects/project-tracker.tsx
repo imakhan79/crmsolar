@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { AlertTriangle, Check, Search } from "lucide-react";
 import { assignProjectTeam, setInstallationStage, setNetMeteringStage } from "@/lib/actions/projects";
 import { BrandBadge } from "@/components/app/brand";
 import { branchName, INSTALLATION_STAGES, NET_METERING_STAGES, NM_BOTTLENECK_DAYS } from "@/lib/constants";
-import { daysSince, formatDate, formatNumber } from "@/lib/format";
+import { daysSince, formatDate, formatNumber, formatPKR } from "@/lib/format";
 import type { AppRole, InstallationStage, NetMeteringStage, Project } from "@/lib/types";
 import { toastResult } from "@/components/app/toast-result";
 import { NativeSelect } from "@/components/app/native-select";
@@ -143,8 +144,12 @@ function ProjectCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">{p.customer_name}</span>
-            <span className="font-mono text-xs text-muted-foreground">{p.project_no}</span>
+            <Link href={`/dashboard/projects/${p.id}`} className="font-medium hover:text-primary hover:underline">
+              {p.customer_name}
+            </Link>
+            <Link href={`/dashboard/projects/${p.id}`} className="font-mono text-xs text-muted-foreground hover:text-primary hover:underline">
+              {p.project_no}
+            </Link>
             <Badge variant="outline">{p.disco}</Badge>
             {showBrand && <BrandBadge brand={p.brand} />}
             {showBranch && <Badge variant="secondary">{branchName(p.branch_id)}</Badge>}
@@ -159,6 +164,7 @@ function ProjectCard({
             {p.commissioned_at ? ` · commissioned ${formatDate(p.commissioned_at)}` : ""}
             {p.utility_ref ? ` · ref ${p.utility_ref}` : ""}
           </div>
+          <PaymentLine id={p.id} contract={Number(p.contract_value_pkr)} paid={Number(p.paid_pkr)} />
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
           {canAssign ? (
@@ -214,6 +220,20 @@ function ProjectCard({
         meta={p.net_metering_stage ? `${nmDays}d in stage` : "Not started"}
       />
     </Card>
+  );
+}
+
+/** Received vs contract at a glance; the project page has the receipts. */
+function PaymentLine({ id, contract, paid }: { id: string; contract: number; paid: number }) {
+  const balance = contract - paid;
+  return (
+    <Link href={`/dashboard/projects/${id}`} className="mt-0.5 inline-block text-xs text-muted-foreground hover:text-primary hover:underline">
+      {contract <= 0
+        ? "No contract value set"
+        : balance <= 0
+          ? `Paid in full · ${formatPKR(contract)}`
+          : `Received ${formatPKR(paid)} of ${formatPKR(contract)} · balance ${formatPKR(balance)}`}
+    </Link>
   );
 }
 

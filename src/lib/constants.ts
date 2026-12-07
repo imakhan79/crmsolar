@@ -4,6 +4,9 @@ import type {
   Brand,
   EquipmentType,
   OrderStatus,
+  PaymentMethod,
+  PoStatus,
+  ProjectPaymentStage,
   StockMoveKind,
   ConnectionType,
   Disco,
@@ -201,7 +204,36 @@ export const STOCK_MOVE_KINDS: { value: StockMoveKind; label: string }[] = [
   { value: "adjustment", label: "Adjustment" },
   { value: "transfer_in", label: "Transfer in" },
   { value: "transfer_out", label: "Transfer out" },
+  { value: "return", label: "Returned by buyer" },
 ];
+
+export const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
+  { value: "bank_transfer", label: "Bank transfer" },
+  { value: "cash", label: "Cash" },
+  { value: "cheque", label: "Cheque" },
+  { value: "online", label: "Online / wallet" },
+];
+
+export const PROJECT_PAYMENT_STAGES: { value: ProjectPaymentStage; label: string }[] = [
+  { value: "advance", label: "Advance" },
+  { value: "installation", label: "On installation" },
+  { value: "net_metering", label: "On net metering" },
+  { value: "final", label: "Final payment" },
+  { value: "other", label: "Other" },
+];
+
+export const PO_STATUSES: { value: PoStatus; label: string }[] = [
+  { value: "draft", label: "Draft" },
+  { value: "ordered", label: "Ordered" },
+  { value: "partially_received", label: "Part received" },
+  { value: "received", label: "Received" },
+  { value: "cancelled", label: "Cancelled" },
+];
+export const OPEN_PO_STATUSES: PoStatus[] = ["draft", "ordered", "partially_received"];
+
+/** What the buyer still owes on a confirmed or later order (negative: a refund is due). */
+export const orderBalance = (o: { total_pkr: number; paid_pkr: number; returned_pkr?: number | null }) =>
+  Number(o.total_pkr) - Number(o.returned_pkr ?? 0) - Number(o.paid_pkr);
 
 /** AE Solar warranty: basic term from the catalog, extendable to this many years in total. */
 export const EXTENDED_WARRANTY_YEARS = 10;
@@ -220,4 +252,8 @@ export const CAN = {
   trade: ["super_admin", "branch_manager", "sales_exec"] as AppRole[],
   /** Stock receipts, adjustments and transfers. */
   stock: ["super_admin", "branch_manager"] as AppRole[],
+  /** Suppliers, purchase orders and receiving goods against them (supplier costs stay with managers). */
+  purchasing: ["super_admin", "branch_manager"] as AppRole[],
+  /** Customer receipts against installation projects. */
+  projectPayments: ["super_admin", "branch_manager", "sales_exec"] as AppRole[],
 };

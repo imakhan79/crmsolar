@@ -71,7 +71,8 @@ export function calculateSizing(input: SizingInput): SizingResult {
       : round(monthlyUnitsKwh / (30 * d.specificYieldKwhPerKwpDay), 2);
 
   const panelW = input.panel?.rated_w ?? 0;
-  const panelQty = panelW > 0 ? Math.max(1, Math.ceil((requiredKw * 1000) / panelW)) : 0;
+  // Rounded first so a size that is an exact panel multiple (e.g. a revision's 9.36 kWp) doesn't gain a panel to float error.
+  const panelQty = panelW > 0 ? Math.max(1, Math.ceil(round((requiredKw * 1000) / panelW, 6))) : 0;
   const systemKw = panelW > 0 ? round((panelQty * panelW) / 1000, 2) : requiredKw;
 
   const invKw = Number(input.inverter?.capacity_kw ?? 0);

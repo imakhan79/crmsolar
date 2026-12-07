@@ -24,6 +24,7 @@ type LeadFields = {
   monthly_bill_pkr: number | null;
   source: string | null;
   notes: string | null;
+  products_interest: string | null;
 };
 
 /** Shared validation for create + edit. */
@@ -60,6 +61,7 @@ function readLeadFields(formData: FormData): { fields: LeadFields } | { error: s
       monthly_bill_pkr,
       source: str(formData.get("source")),
       notes: str(formData.get("notes")),
+      products_interest: str(formData.get("products_interest"))?.slice(0, 500) ?? null,
     },
   };
 }

@@ -41,7 +41,7 @@ async function StockContent({ searchParams }: PageProps<"/dashboard/stock">) {
   let lq = supabase.from("stock_levels").select("branch_id, equipment_id, on_hand");
   let mq = supabase
     .from("stock_movements")
-    .select("id, branch_id, equipment_id, qty_change, kind, order_id, note, created_by, created_at, order:sales_orders(order_no)")
+    .select("id, branch_id, equipment_id, qty_change, kind, order_id, purchase_order_id, note, created_by, created_at, order:sales_orders(order_no)")
     .order("created_at", { ascending: false })
     .limit(40);
   if (branchId) {
@@ -79,6 +79,7 @@ async function StockContent({ searchParams }: PageProps<"/dashboard/stock">) {
   const label = new Map(items.map((e) => [e.id, `${e.brand} ${e.model}`]));
   const options: StockItemOption[] = items.filter((e) => e.is_active).map((e) => ({ id: e.id, type: e.type, label: `${e.brand} ${e.model}` }));
   const canStock = CAN.stock.includes(profile.role);
+  const canPurchase = CAN.purchasing.includes(profile.role);
   const isSuperAdmin = profile.role === "super_admin";
   const home = branchId ?? profile.branch_id ?? 1;
 
@@ -129,8 +130,14 @@ async function StockContent({ searchParams }: PageProps<"/dashboard/stock">) {
                       <span className="text-muted-foreground">
                         {" "}· {labelOf(STOCK_MOVE_KINDS, m.kind as StockMoveKind)}
                         {branchId ? "" : ` · ${branchName(m.branch_id)}`}
-                        {m.note && !order ? ` · ${m.note}` : ""}
+                        {m.note && !order && !(m.purchase_order_id && canPurchase) ? ` · ${m.note}` : ""}
                       </span>
+                      {m.purchase_order_id && canPurchase && (
+                        <>
+                          {" · "}
+                          <Link href={`/dashboard/purchasing/${m.purchase_order_id}`} className="font-mono text-xs text-primary hover:underline">{m.note ?? "Purchase order"}</Link>
+                        </>
+                      )}
                       {order && m.order_id && (
                         <>
                           {" · "}

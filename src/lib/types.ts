@@ -56,6 +56,9 @@ export interface Branch {
   disco: Disco;
   address: string | null;
   phone: string | null;
+  /** AE Solar's own line and address at this branch (documents fall back to the company number). */
+  solar_phone: string | null;
+  solar_address: string | null;
 }
 
 export interface Profile {
@@ -88,6 +91,8 @@ export interface Lead {
   source: string | null;
   lost_reason: string | null;
   notes: string | null;
+  /** AE Solar trade inquiries: which products the buyer is after. */
+  products_interest: string | null;
   assigned_to: string | null;
   created_at: string;
 }
@@ -177,6 +182,12 @@ export interface Proposal {
   roi_25y_pct: number;
   valid_until: string;
   notes: string | null;
+  /** The quotation this one revises (null for an original). */
+  revision_of: string | null;
+  /** 0 for the original, 1 for -R1, and so on. */
+  revision: number;
+  /** Set when a revision replaced this quotation; it can no longer be accepted. */
+  superseded_at: string | null;
   created_at: string;
 }
 
@@ -201,6 +212,26 @@ export interface Project {
   coordinator_id: string | null;
   start_date: string;
   commissioned_at: string | null;
+  /** Agreed price: the accepted proposal's total, adjustable by a manager. */
+  contract_value_pkr: number;
+  /** Sum of project_payments (kept by the database). */
+  paid_pkr: number;
+  created_at: string;
+}
+
+export type ProjectPaymentStage = "advance" | "installation" | "net_metering" | "final" | "other";
+
+export interface ProjectPayment {
+  id: string;
+  project_id: string;
+  branch_id: number;
+  brand: Brand;
+  amount_pkr: number;
+  paid_on: string;
+  method: PaymentMethod;
+  stage: ProjectPaymentStage;
+  reference: string | null;
+  created_by: string | null;
   created_at: string;
 }
 
@@ -276,7 +307,10 @@ export interface SalesOrder {
   subtotal_pkr: number;
   discount_pkr: number;
   total_pkr: number;
+  /** Sum of order_payments (kept by the database). */
   paid_pkr: number;
+  /** Credit for goods returned, at the discounted line price (kept by the database). */
+  returned_pkr: number;
   valid_until: string;
   notes: string | null;
   cancel_reason: string | null;
@@ -298,7 +332,32 @@ export interface SalesOrderItem {
   line_total_pkr: number;
 }
 
-export type StockMoveKind = "receipt" | "sale" | "adjustment" | "transfer_in" | "transfer_out";
+export type PaymentMethod = "cash" | "bank_transfer" | "cheque" | "online";
+
+export interface OrderPayment {
+  id: string;
+  order_id: string;
+  amount_pkr: number;
+  paid_on: string;
+  method: PaymentMethod;
+  reference: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface OrderReturn {
+  id: string;
+  order_id: string;
+  equipment_id: string;
+  qty: number;
+  unit_price_pkr: number;
+  credit_pkr: number;
+  reason: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export type StockMoveKind = "receipt" | "sale" | "adjustment" | "transfer_in" | "transfer_out" | "return";
 
 export interface StockMovement {
   id: number;
@@ -308,9 +367,59 @@ export interface StockMovement {
   kind: StockMoveKind;
   order_id: string | null;
   transfer_id: string | null;
+  /** Set on receipts made against a purchase order. */
+  purchase_order_id: string | null;
   note: string | null;
   created_by: string | null;
   created_at: string;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  contact_person: string | null;
+  phone: string | null;
+  email: string | null;
+  ntn: string | null;
+  address: string | null;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export type PoStatus = "draft" | "ordered" | "partially_received" | "received" | "cancelled";
+
+export interface PurchaseOrder {
+  id: string;
+  po_no: string;
+  supplier_id: string;
+  /** Receiving branch: goods go into this branch's stock. */
+  branch_id: number;
+  status: PoStatus;
+  /** Supplier's invoice or proforma number. */
+  supplier_ref: string | null;
+  expected_on: string | null;
+  notes: string | null;
+  /** Sum of line totals (kept by the database). */
+  total_pkr: number;
+  /** Why it was cancelled, or why the rest will not arrive (closed short). */
+  close_reason: string | null;
+  ordered_at: string | null;
+  received_at: string | null;
+  cancelled_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface PurchaseOrderItem {
+  id: string;
+  po_id: string;
+  branch_id: number;
+  equipment_id: string;
+  qty: number;
+  unit_cost_pkr: number;
+  line_total_pkr: number;
+  received_qty: number;
 }
 
 export type ActionResult = { ok: true; message?: string; id?: string } | { ok: false; error: string };

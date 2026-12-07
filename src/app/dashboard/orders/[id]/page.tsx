@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { ACCOUNT_KINDS, brandInfo, CAN, EQUIPMENT_TYPES, EXTENDED_WARRANTY_YEARS, labelOf } from "@/lib/constants";
+import { ACCOUNT_KINDS, brandInfo, CAN, EQUIPMENT_TYPES, EXTENDED_WARRANTY_YEARS, labelOf, orderBalance } from "@/lib/constants";
 import { formatDate, formatNumber, formatPKR } from "@/lib/format";
 import type { Account, Branch, Equipment, OrderStatus, SalesOrder } from "@/lib/types";
 import { Logo } from "@/components/app/logo";
@@ -15,7 +15,8 @@ import { WhatsAppButton } from "@/components/app/whatsapp-button";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { OrderStatusBadge, PaymentBadge } from "../order-status-badge";
-import { OrderActions, PaymentForm } from "./order-actions";
+import { OrderActions } from "./order-actions";
+import { PaymentPanel, ReturnsPanel, type PaymentRow, type ReturnableLine, type ReturnRow } from "./order-money";
 import { OrderLinesEditor, OrderTermsForm, type CatalogOption, type LineRow } from "./order-lines";
 import { OrderSerials, type SerialLine } from "./order-serials";
 
@@ -83,7 +84,7 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
   const profile = await requireProfile();
   const supabase = await createClient();
 
-  const [{ data: order }, { data: itemRows }, { data: unitRows }] = await Promise.all([
+  const [{ data: order }, { data: itemRows }, { data: unitRows }, { data: paymentRows }, { data: returnRows }] = await Promise.all([
     supabase.from("sales_orders").select("*, account:accounts(*), branch:branches(*)").eq("id", id).maybeSingle(),
     supabase
       .from("sales_order_items")
@@ -95,6 +96,17 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
       .select("id, equipment_id, serial_no, warranty_expires_on, warranty_extended")
       .eq("sales_order_id", id)
       .order("serial_no"),
+    supabase
+      .from("order_payments")
+      .select("id, amount_pkr, paid_on, method, reference, created_by, created_at")
+      .eq("order_id", id)
+      .order("paid_on")
+      .order("created_at"),
+    supabase
+      .from("order_returns")
+      .select("id, equipment_id, qty, credit_pkr, reason, created_at")
+      .eq("order_id", id)
+      .order("created_at"),
   ]);
   if (!order) notFound();
 
@@ -104,22 +116,51 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
   const canEdit = CAN.trade.includes(profile.role);
   const editable = canEdit && status === "quotation";
 
-  const [{ data: stockRows }, { data: catalogRows }, { data: creator }] = await Promise.all([
+  const [{ data: stockRows }, { data: catalogRows }, { data: peopleRows }] = await Promise.all([
     supabase.from("stock_levels").select("equipment_id, on_hand").eq("branch_id", o.branch_id),
     editable
       ? supabase.from("equipment_catalog").select("id, type, brand, model, unit_price_pkr").eq("is_active", true).order("type").order("brand").order("model")
       : Promise.resolve({ data: [] as { id: string; type: Equipment["type"]; brand: string; model: string; unit_price_pkr: number }[] }),
-    o.created_by ? supabase.from("profiles").select("full_name").eq("id", o.created_by).maybeSingle() : Promise.resolve({ data: null }),
+    supabase.from("profiles").select("id, full_name"),
   ]);
+  const people = new Map((peopleRows ?? []).map((p) => [p.id as string, p.full_name as string]));
+  const creator = o.created_by ? people.get(o.created_by) : null;
   const stock = Object.fromEntries((stockRows ?? []).map((s) => [s.equipment_id, Number(s.on_hand)])) as Record<string, number>;
   const shortStock = items.filter((i) => (stock[i.equipment_id] ?? 0) < i.qty).map((i) => `${i.equipment.brand} ${i.equipment.model}`);
 
   const company = brandInfo(o.brand);
   const accent = BRAND_ACCENT[o.brand];
-  // Branch phone lines belong to AE Power, so AE Solar documents carry AE Solar's number.
-  const phone = o.brand === "ae_power" ? o.branch.phone ?? company.phone : company.phone;
+  // Branch lines belong to AE Power; AE Solar documents use the branch's AE Solar contact, else the company's.
+  const phone = o.brand === "ae_power" ? o.branch.phone ?? company.phone : o.branch.solar_phone ?? company.phone;
+  const address = o.brand === "ae_power" ? o.branch.address : o.branch.solar_address ?? o.branch.address;
   const total = Number(o.total_pkr);
   const paid = Number(o.paid_pkr);
+  const returned = Number(o.returned_pkr);
+  const balance = orderBalance(o);
+  const payments: PaymentRow[] = (paymentRows ?? []).map((p) => ({
+    id: p.id,
+    amount_pkr: Number(p.amount_pkr),
+    paid_on: p.paid_on,
+    method: p.method,
+    reference: p.reference,
+    by: p.created_by ? people.get(p.created_by) ?? null : null,
+  }));
+  const labels = new Map(items.map((i) => [i.equipment_id, `${i.equipment.brand} ${i.equipment.model}`]));
+  const returns: ReturnRow[] = (returnRows ?? []).map((r) => ({
+    id: r.id,
+    label: labels.get(r.equipment_id) ?? "Item",
+    qty: r.qty,
+    credit_pkr: Number(r.credit_pkr),
+    reason: r.reason,
+    created_at: r.created_at,
+  }));
+  const returnable: ReturnableLine[] = items.map((i) => ({
+    equipment_id: i.equipment_id,
+    label: labels.get(i.equipment_id)!,
+    sold: i.qty,
+    returned: (returnRows ?? []).filter((r) => r.equipment_id === i.equipment_id).reduce((s, r) => s + r.qty, 0),
+  }));
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
   const isQuote = status === "quotation" || status === "cancelled";
   const lines: LineRow[] = items.map((i) => ({
     id: i.id,
@@ -158,7 +199,7 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
                 brand: o.brand,
                 orderNo: o.order_no,
                 total: formatPKR(total),
-                balance: formatPKR(total - paid),
+                balance: formatPKR(Math.max(balance, 0)),
                 validUntil: formatDate(o.valid_until),
               }}
             />
@@ -198,12 +239,18 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
             </Card>
           )}
           {!isQuote && (
-            <Card>
-              <CardHeader><CardTitle>Payment</CardTitle></CardHeader>
-              <CardContent>
-                <PaymentForm key={paid} id={o.id} total={total} paid={paid} canEdit={canEdit} />
-              </CardContent>
-            </Card>
+            <PaymentPanel
+              orderId={o.id}
+              total={total}
+              returned={returned}
+              payments={payments}
+              canEdit={canEdit}
+              canDelete={profile.role === "super_admin" || profile.role === "branch_manager"}
+              today={today}
+            />
+          )}
+          {(status === "dispatched" || status === "delivered") && (
+            <ReturnsPanel orderId={o.id} lines={returnable} returns={returns} canEdit={canEdit} />
           )}
         </div>
       )}
@@ -217,7 +264,7 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
           <div>
             <Logo brand={o.brand} />
             <p className="mt-2 max-w-xs text-xs text-zinc-600">
-              {o.branch.address}
+              {address}
               <br />
               {phone} · {company.email} · {company.website}
             </p>
@@ -230,7 +277,7 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
             {o.dispatched_at && <div className="text-xs text-zinc-600">Dispatched: {formatDate(o.dispatched_at)}</div>}
             <div className="mt-1 flex justify-end gap-1 print:hidden">
               <OrderStatusBadge status={status} />
-              {!isQuote && <PaymentBadge total={total} paid={paid} />}
+              {!isQuote && <PaymentBadge total={total - returned} paid={paid} />}
             </div>
           </div>
         </header>
@@ -247,7 +294,7 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
           <div>
             <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">Terms</h2>
             <div>Payment: {o.account.credit_days ? `within ${o.account.credit_days} days of dispatch` : "100% advance before dispatch"}</div>
-            <div>Prepared by: {creator?.full_name ?? "—"}</div>
+            <div>Prepared by: {creator ?? "—"}</div>
           </div>
         </section>
 
@@ -296,15 +343,21 @@ async function OrderContent({ params }: PageProps<"/dashboard/orders/[id]">) {
                 <td colSpan={4} className="p-2 text-right font-semibold">Total (PKR)</td>
                 <td className="p-2 text-right text-base font-bold tabular-nums">{formatNumber(total)}</td>
               </tr>
-              {!isQuote && paid > 0 && (
+              {!isQuote && returned > 0 && (
+                <tr>
+                  <td colSpan={4} className="p-2 text-right">Returned goods</td>
+                  <td className="p-2 text-right tabular-nums">− {formatNumber(returned)}</td>
+                </tr>
+              )}
+              {!isQuote && (paid > 0 || returned > 0) && (
                 <>
                   <tr>
                     <td colSpan={4} className="p-2 text-right">Received</td>
                     <td className="p-2 text-right tabular-nums">{formatNumber(paid)}</td>
                   </tr>
                   <tr>
-                    <td colSpan={4} className="p-2 text-right font-semibold">Balance due</td>
-                    <td className="p-2 text-right font-semibold tabular-nums">{formatNumber(total - paid)}</td>
+                    <td colSpan={4} className="p-2 text-right font-semibold">{balance < 0 ? "Refund due to buyer" : "Balance due"}</td>
+                    <td className="p-2 text-right font-semibold tabular-nums">{formatNumber(Math.abs(balance))}</td>
                   </tr>
                 </>
               )}

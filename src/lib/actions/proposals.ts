@@ -19,6 +19,8 @@ export type ProposalInput = {
   includeNetMetering: boolean;
   discountPkr: number;
   notes?: string;
+  /** Revising an issued quotation: the new one is numbered -R1, -R2… and replaces it. */
+  reviseOf?: string | null;
 };
 
 export async function createProposal(input: ProposalInput): Promise<ActionResult> {
@@ -28,6 +30,17 @@ export async function createProposal(input: ProposalInput): Promise<ActionResult
 
   const { data: lead } = await supabase.from("leads").select("id, branch_id, stage").eq("id", input.leadId).single();
   if (!lead) return { ok: false, error: "Lead not found." };
+
+  if (input.reviseOf) {
+    const { data: parent } = await supabase
+      .from("proposals")
+      .select("lead_id, status, superseded_at")
+      .eq("id", input.reviseOf)
+      .maybeSingle();
+    if (!parent || parent.lead_id !== lead.id) return { ok: false, error: "The quotation being revised was not found for this lead." };
+    if (parent.status === "accepted") return { ok: false, error: "An accepted quotation cannot be revised." };
+    if (parent.superseded_at) return { ok: false, error: "This quotation has already been revised; revise the latest one." };
+  }
 
   const ids = [input.panelId, input.inverterId, input.batteryId].filter(Boolean) as string[];
   const { data: items } = await supabase.from("equipment_catalog").select("*").in("id", ids);
@@ -90,8 +103,9 @@ export async function createProposal(input: ProposalInput): Promise<ActionResult
       payback_years: r.paybackYears,
       roi_25y_pct: r.roi25yPct,
       notes: input.notes?.trim() || null,
+      revision_of: input.reviseOf || null,
     })
-    .select("id, total_pkr")
+    .select("id, total_pkr, proposal_no")
     .single();
   if (error) return dbError(error);
 
@@ -100,9 +114,10 @@ export async function createProposal(input: ProposalInput): Promise<ActionResult
   await supabase.from("leads").update(leadUpdate).eq("id", lead.id);
 
   revalidatePath("/dashboard/proposals");
+  if (input.reviseOf) revalidatePath(`/dashboard/proposals/${input.reviseOf}`);
   revalidatePath("/dashboard/leads");
   revalidatePath("/dashboard");
-  return { ok: true, id: data.id, message: "Proposal created" };
+  return { ok: true, id: data.id, message: input.reviseOf ? `Revision ${data.proposal_no} issued` : "Proposal created" };
 }
 
 const STATUSES: ProposalStatus[] = ["draft", "sent", "accepted", "rejected"];

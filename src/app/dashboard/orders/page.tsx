@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { brandFromCode, brandName, branchName, CAN, ORDER_STATUSES } from "@/lib/constants";
+import { brandFromCode, brandName, branchName, CAN, ORDER_STATUSES, orderBalance } from "@/lib/constants";
 import { formatDate, formatPKR } from "@/lib/format";
 import type { OrderStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -53,7 +53,7 @@ async function OrdersContent({ searchParams }: PageProps<"/dashboard/orders">) {
 
   let q = supabase
     .from("sales_orders")
-    .select("id, order_no, brand, branch_id, status, total_pkr, paid_pkr, created_at, valid_until, account:accounts(id, name, city)")
+    .select("id, order_no, brand, branch_id, status, total_pkr, paid_pkr, returned_pkr, created_at, valid_until, account:accounts(id, name, city)")
     .order("created_at", { ascending: false })
     .limit(500);
   if (branchId) q = q.eq("branch_id", branchId);
@@ -80,7 +80,7 @@ async function OrdersContent({ searchParams }: PageProps<"/dashboard/orders">) {
   };
   const openValue = (orders ?? [])
     .filter((o) => ["confirmed", "dispatched"].includes(o.status))
-    .reduce((s, o) => s + Number(o.total_pkr) - Number(o.paid_pkr), 0);
+    .reduce((s, o) => s + Math.max(orderBalance(o), 0), 0);
 
   return (
     <>
@@ -152,6 +152,8 @@ async function OrdersContent({ searchParams }: PageProps<"/dashboard/orders">) {
               const acc = o.account as unknown as { id: string; name: string; city: string | null } | null;
               const total = Number(o.total_pkr);
               const paid = Number(o.paid_pkr);
+              const net = total - Number(o.returned_pkr);
+              const balance = orderBalance(o);
               const counts = !["quotation", "cancelled"].includes(o.status);
               return (
                 <TableRow key={o.id}>
@@ -169,11 +171,11 @@ async function OrdersContent({ searchParams }: PageProps<"/dashboard/orders">) {
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       <OrderStatusBadge status={o.status as OrderStatus} />
-                      {counts && <PaymentBadge total={total} paid={paid} />}
+                      {counts && <PaymentBadge total={net} paid={paid} />}
                     </div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatPKR(total)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{counts && total - paid > 0 ? formatPKR(total - paid) : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{counts && balance !== 0 ? (balance < 0 ? `Refund ${formatPKR(-balance)}` : formatPKR(balance)) : "—"}</TableCell>
                   <TableCell className="text-sm">{formatDate(o.created_at)}</TableCell>
                 </TableRow>
               );

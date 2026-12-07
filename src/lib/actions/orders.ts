@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { CAN, EXTENDED_WARRANTY_YEARS } from "@/lib/constants";
-import type { ActionResult, OrderStatus } from "@/lib/types";
+import { CAN, EXTENDED_WARRANTY_YEARS, PAYMENT_METHODS } from "@/lib/constants";
+import type { ActionResult, OrderStatus, PaymentMethod } from "@/lib/types";
 import { dbError, deny, getActor, isoDate, num, str } from "./_shared";
 
 function revalidate(id?: string) {
@@ -150,17 +150,70 @@ export async function setOrderStatus(id: string, status: OrderStatus, reason?: s
   return { ok: true, message: msg[status] };
 }
 
-/** Sets the total received so far (not an increment, so corrections are easy). */
-export async function recordPayment(id: string, paid: number): Promise<ActionResult> {
+/** One receipt against a confirmed or later order; the order's received total is their sum. */
+export async function addPayment(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   const { supabase, profile } = await getActor();
   const denied = deny(profile, CAN.trade);
   if (denied) return denied;
-  if (!Number.isFinite(paid) || paid < 0) return { ok: false, error: "Enter a valid amount." };
-  const { data, error } = await supabase.from("sales_orders").update({ paid_pkr: paid }).eq("id", id).select("id");
+  const order_id = str(formData.get("order_id"));
+  const amount_pkr = num(formData.get("amount_pkr"));
+  const paid_on = isoDate(formData.get("paid_on"));
+  const method = str(formData.get("method")) as PaymentMethod | null;
+  if (!order_id) return { ok: false, error: "Missing order id" };
+  if (amount_pkr == null || amount_pkr <= 0) return { ok: false, error: "Enter an amount above zero." };
+  if (!paid_on) return { ok: false, error: "Enter the date received." };
+  if (!method || !PAYMENT_METHODS.some((m) => m.value === method)) return { ok: false, error: "Select how it was paid." };
+  const { error } = await supabase.from("order_payments").insert({
+    order_id,
+    branch_id: 0, // set from the order by a database trigger
+    amount_pkr,
+    paid_on,
+    method,
+    reference: str(formData.get("reference")),
+  });
   if (error) return dbError(error);
-  if (!data?.length) return { ok: false, error: "Order not found or not editable." };
-  revalidate(id);
+  revalidate(order_id);
+  revalidatePath("/dashboard/accounts");
   return { ok: true, message: "Payment recorded" };
+}
+
+/** Removes a mistaken payment entry (branch managers). Entries are never edited. */
+export async function deletePayment(orderId: string, paymentId: string): Promise<ActionResult> {
+  const { supabase, profile } = await getActor();
+  const denied = deny(profile, ["super_admin", "branch_manager"]);
+  if (denied) return denied;
+  const { data, error } = await supabase.from("order_payments").delete().eq("id", paymentId).select("id");
+  if (error) return dbError(error);
+  if (!data?.length) return { ok: false, error: "Payment not found or not permitted." };
+  revalidate(orderId);
+  revalidatePath("/dashboard/accounts");
+  return { ok: true, message: "Payment removed" };
+}
+
+/** Goods coming back from a dispatched order: stock goes back in and the order is credited. */
+export async function recordReturn(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const { supabase, profile } = await getActor();
+  const denied = deny(profile, CAN.trade);
+  if (denied) return denied;
+  const order_id = str(formData.get("order_id"));
+  const equipment_id = str(formData.get("equipment_id"));
+  const qty = num(formData.get("qty"));
+  const reason = str(formData.get("reason"));
+  if (!order_id || !equipment_id) return { ok: false, error: "Select the item coming back." };
+  if (qty == null || !Number.isInteger(qty) || qty < 1) return { ok: false, error: "Quantity must be a whole number of at least 1." };
+  if (!reason) return { ok: false, error: "Give a reason for the return." };
+  const { error } = await supabase.from("order_returns").insert({
+    order_id,
+    equipment_id,
+    qty,
+    reason,
+    branch_id: 0, // set from the order by a database trigger
+    unit_price_pkr: 0, // set from the order line by a database trigger
+  });
+  if (error) return dbError(error);
+  revalidate(order_id);
+  revalidatePath("/dashboard/accounts");
+  return { ok: true, message: `${qty} returned to stock · order credited` };
 }
 
 export async function deleteOrder(id: string): Promise<ActionResult> {

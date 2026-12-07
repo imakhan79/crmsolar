@@ -84,6 +84,15 @@ export function LeadFormFields({
       <Field label="Site address" htmlFor={id("address")} className="sm:col-span-2">
         <Input id={id("address")} name="address" defaultValue={lead?.address ?? ""} placeholder="House, street, area, city" />
       </Field>
+      <Field label="Products of interest (AE Solar trade)" htmlFor={id("products_interest")} className="sm:col-span-2">
+        <Input
+          id={id("products_interest")}
+          name="products_interest"
+          maxLength={500}
+          defaultValue={lead?.products_interest ?? ""}
+          placeholder="e.g. 10 × SUN2000-10KTL, 2 × LUNA2000 battery"
+        />
+      </Field>
       <Field label="Notes" htmlFor={id("notes")} className="sm:col-span-2">
         <Textarea id={id("notes")} name="notes" rows={2} defaultValue={lead?.notes ?? ""} />
       </Field>

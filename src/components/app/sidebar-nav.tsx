@@ -16,6 +16,7 @@ import {
   Package,
   ReceiptText,
   ShieldCheck,
+  ShoppingCart,
   Users,
   Wrench,
 } from "lucide-react";
@@ -36,25 +37,32 @@ const NAV = [
   { href: "/dashboard/stock", label: "Stock", icon: Boxes },
 ];
 
+/** Supplier costs stay with managers (mirrors CAN.purchasing). */
+const PURCHASING = { href: "/dashboard/purchasing", label: "Purchasing", icon: ShoppingCart };
+
 export function SidebarNav({
   isSuperAdmin,
+  canPurchase = false,
   dueCount = 0,
   onNavigate,
 }: {
   isSuperAdmin: boolean;
+  /** Branch managers and super admins see Purchasing. */
+  canPurchase?: boolean;
   /** The user's follow-ups that are overdue or due today. */
   dueCount?: number;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const due = useLiveDueCount(dueCount);
+  const trade = canPurchase ? [...NAV, PURCHASING] : NAV;
   const items = isSuperAdmin
     ? [
-        ...NAV,
+        ...trade,
         { href: "/dashboard/catalog", label: "Equipment Catalog", icon: Package, section: "Admin" },
         { href: "/dashboard/team", label: "Team & Roles", icon: Users },
       ]
-    : NAV;
+    : trade;
   return (
     <nav className="flex flex-col gap-0.5">
       {items.map(({ href, label, icon: Icon, section }: (typeof NAV)[number] & { section?: string }) => {

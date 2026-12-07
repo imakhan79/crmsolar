@@ -1,0 +1,164 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { requireProfile } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { branchName, CAN, INSTALLATION_STAGES, NET_METERING_STAGES, labelOf } from "@/lib/constants";
+import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
+import type { InstallationStage, NetMeteringStage, Project } from "@/lib/types";
+import { PageHeader } from "@/components/app/page-header";
+import { Bone } from "@/components/app/skeletons";
+import { BrandBadge } from "@/components/app/brand";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ProjectPaymentsPanel, type ProjectPaymentRow } from "./project-money";
+
+export const metadata: Metadata = { title: "Project" };
+
+// The back link and a skeleton are part of the prefetched shell; the project (RLS-filtered)
+// streams in behind Suspense.
+export default function ProjectPage(props: PageProps<"/dashboard/projects/[id]">) {
+  return (
+    <div className="mx-auto max-w-5xl space-y-4">
+      <Link href="/dashboard/projects" className={buttonVariants({ variant: "ghost" })}>
+        <ArrowLeft /> All projects
+      </Link>
+      <Suspense
+        fallback={
+          <div className="grid gap-4 md:grid-cols-2" aria-busy="true" aria-label="Loading project">
+            <Bone className="h-64" />
+            <Bone className="h-64" />
+          </div>
+        }
+      >
+        <ProjectContent {...props} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function ProjectContent({ params }: PageProps<"/dashboard/projects/[id]">) {
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const profile = await requireProfile();
+  const supabase = await createClient();
+
+  const [{ data }, { data: paymentRows }, { data: logRows }, { data: people }] = await Promise.all([
+    supabase.from("projects").select("*, proposal:proposals(id, proposal_no)").eq("id", id).maybeSingle(),
+    supabase
+      .from("project_payments")
+      .select("id, amount_pkr, paid_on, method, stage, reference, created_by")
+      .eq("project_id", id)
+      .order("paid_on")
+      .order("created_at"),
+    supabase.from("project_stage_log").select("id, track, stage, entered_at, changed_by").eq("project_id", id).order("entered_at", { ascending: false }),
+    supabase.from("profiles").select("id, full_name"),
+  ]);
+  if (!data) notFound();
+
+  const p = data as Project & { proposal: { id: string; proposal_no: string } | null };
+  const names = new Map((people ?? []).map((x) => [x.id as string, x.full_name as string]));
+  const payments: ProjectPaymentRow[] = (paymentRows ?? []).map((r) => ({
+    id: r.id,
+    amount_pkr: Number(r.amount_pkr),
+    paid_on: r.paid_on,
+    method: r.method,
+    stage: r.stage,
+    reference: r.reference,
+    by: r.created_by ? names.get(r.created_by) ?? null : null,
+  }));
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+
+  const details: [string, React.ReactNode][] = [
+    ["Phone", p.phone ?? "—"],
+    ["Site address", p.site_address ?? "—"],
+    ["DISCO", p.disco],
+    ["Reference no.", p.utility_ref ? <span className="font-mono">{p.utility_ref}</span> : "—"],
+    ["System", `${formatNumber(p.system_kw, 2)} kWp`],
+    ["Started", formatDate(p.start_date)],
+    ["Commissioned", p.commissioned_at ? formatDate(p.commissioned_at) : "—"],
+    ["Engineer", p.engineer_id ? names.get(p.engineer_id) ?? "—" : "—"],
+    ["Net metering coordinator", p.coordinator_id ? names.get(p.coordinator_id) ?? "—" : "—"],
+    [
+      "Quotation",
+      p.proposal ? (
+        <Link href={`/dashboard/proposals/${p.proposal.id}`} className="font-mono text-primary hover:underline">
+          {p.proposal.proposal_no}
+        </Link>
+      ) : (
+        "—"
+      ),
+    ],
+  ];
+
+  return (
+    <>
+      <PageHeader title={p.customer_name} description={`${p.project_no} · ${branchName(p.branch_id)} branch`}>
+        <BrandBadge brand={p.brand} />
+        <Badge variant="outline">{labelOf(INSTALLATION_STAGES, p.installation_stage as InstallationStage)}</Badge>
+        {p.net_metering_stage && <Badge variant="secondary">NM: {labelOf(NET_METERING_STAGES, p.net_metering_stage as NetMeteringStage)}</Badge>}
+      </PageHeader>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <ProjectPaymentsPanel
+          projectId={p.id}
+          contractValue={Number(p.contract_value_pkr)}
+          payments={payments}
+          canEdit={CAN.projectPayments.includes(profile.role)}
+          canManage={["super_admin", "branch_manager"].includes(profile.role)}
+          today={today}
+        />
+        <Card>
+          <CardHeader>
+            <CardTitle>Project details</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              {details.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="min-w-0 break-words">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-4 text-xs text-muted-foreground">
+              Milestones and team are changed on the{" "}
+              <Link href="/dashboard/projects" className="text-primary hover:underline">installation tracker</Link>.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Stage history</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {(logRows ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">No stage changes yet.</p>
+          ) : (
+            <ul className="divide-y text-sm">
+              {(logRows ?? []).map((l) => (
+                <li key={l.id} className="flex flex-wrap justify-between gap-2 py-1.5">
+                  <span>
+                    <span className="text-muted-foreground">{l.track === "installation" ? "Installation" : "Net metering"}:</span>{" "}
+                    {l.track === "installation"
+                      ? labelOf(INSTALLATION_STAGES, l.stage as InstallationStage)
+                      : labelOf(NET_METERING_STAGES, l.stage as NetMeteringStage)}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {l.changed_by ? `${names.get(l.changed_by) ?? "—"} · ` : ""}
+                    {formatDateTime(l.entered_at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </>
+  );
+}

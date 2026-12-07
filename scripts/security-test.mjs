@@ -3,10 +3,16 @@
 import pg from "pg";
 import { readFile } from "node:fs/promises";
 
-const c = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }, statement_timeout: 20000, connectionTimeoutMillis: 20000 });
+const c = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }, statement_timeout: 20000, connectionTimeoutMillis: 20000, keepAlive: true });
 await c.connect();
+// If this client drops mid-run, the server ends the open test transaction (and its locks) within a minute.
+await c.query("set idle_in_transaction_session_timeout = '60s'");
 await c.query("begin");
 if (process.argv.includes("--apply-003")) await c.query(await readFile("supabase/migrations/003_hardening.sql", "utf8"));
+// --apply <migration file> (repeatable): dry-runs pending migrations, in order, inside the rolled-back test transaction.
+for (let i = 0; i < process.argv.length; i++) {
+  if (process.argv[i] === "--apply") await c.query(await readFile(process.argv[i + 1], "utf8"));
+}
 await c.query("savepoint sp");
 const U = Object.fromEntries((await c.query("select email, id from profiles")).rows.map((r) => [r.email.split("@")[0], r.id]));
 let fails = 0;
@@ -132,12 +138,46 @@ await q("sales dispatches (stock taken)", "lhr.sales", "update sales_orders set 
 await q(`   on hand now 1`, "lhr.sales", `select on_hand from stock_levels where branch_id=1 and equipment_id=${INV5}`, [], (r) => r.on_hand === 1);
 await q("sales records 2 serials", "lhr.sales", `insert into equipment_units(sales_order_id,branch_id,equipment_id,serial_no,warranty_expires_on) values($1,1,${INV5},'AUD-S-1',current_date+1826),($1,1,${INV5},'AUD-S-2',current_date+1826) returning brand`, [so.id], (r) => r.brand === "ae_solar");
 await q("sales records a 3rd serial", "lhr.sales", `insert into equipment_units(sales_order_id,branch_id,equipment_id,serial_no,warranty_expires_on) values($1,1,${INV5},'AUD-S-3',current_date+1826) returning id`, [so.id], "deny");
-await q("sales overpays", "lhr.sales", n("update sales_orders set paid_pkr=700000 where id=$1"), [so.id], "deny");
-await q("sales takes full payment", "lhr.sales", "update sales_orders set paid_pkr=600000 where id=$1 returning paid_pkr::int p", [so.id], (r) => r.p === 600000);
 await q("sales transfers stock via RPC", "lhr.sales", `select public.transfer_stock(${INV5},1::smallint,2::smallint,1) t`, [], "deny");
 await q("KHI manager transfers from LHR", "khi.manager", `select public.transfer_stock(${INV5},1::smallint,4::smallint,1) t`, [], "deny");
 await q("LHR manager transfers 1 to ISB", "lhr.manager", `select public.transfer_stock(${INV5},1::smallint,2::smallint,1) t`, [], (r) => !!r.t);
 await q("manager deletes dispatched order", "lhr.manager", n("delete from sales_orders where id=$1"), [so.id], "deny");
+
+console.log("--- payments & returns (012, 013)");
+const pay = (amt) => `insert into order_payments(order_id,branch_id,amount_pkr,method,reference) values($1,4,${amt},'bank_transfer','TX') returning id, branch_id, created_by = auth.uid() as mine`;
+await q("sales forges paid_pkr", "lhr.sales", "update sales_orders set paid_pkr=600000 where id=$1 returning paid_pkr::int p", [so.id], (r) => r.p === 0);
+await q("sales overpays", "lhr.sales", pay(700000), [so.id], "deny");
+await q("support records payment", "lhr.support", pay(1000), [so.id], "deny");
+await q("KHI manager records payment", "khi.manager", pay(1000), [so.id], "deny");
+const p1 = await q("sales records 400k (branch from order)", "lhr.sales", pay(400000), [so.id], (r) => r.branch_id === 1 && r.mine === true);
+await q("   order paid_pkr is the sum", "lhr.sales", "select paid_pkr::int p from sales_orders where id=$1", [so.id], (r) => r.p === 400000);
+await q("sales edits a payment", "lhr.sales", n("update order_payments set amount_pkr=1 where id=$1"), [p1.id], "deny");
+await q("sales deletes a payment", "lhr.sales", n("delete from order_payments where id=$1"), [p1.id], "deny");
+await q("KHI manager can't see the payment", "khi.manager", "select count(*) n from order_payments where id=$1", [p1.id], (r) => r.n === "0");
+await q("payment dated next month", "lhr.sales", "insert into order_payments(order_id,branch_id,amount_pkr,paid_on) values($1,1,1,current_date+30) returning id", [so.id], "deny");
+const ret = `insert into order_returns(order_id,branch_id,equipment_id,qty,unit_price_pkr,reason) values($1,4,${INV5},$2,1,'Faulty on arrival') returning branch_id, credit_pkr::int credit`;
+await q("support records a return", "lhr.support", ret, [so.id, 1], "deny");
+await q("sales returns 3 of 2 sold", "lhr.sales", ret, [so.id, 3], "deny");
+await q("sales returns 1 (credit at line price)", "lhr.sales", ret, [so.id, 1], (r) => r.branch_id === 1 && r.credit === 300000);
+await q("   back in stock", "lhr.sales", `select on_hand from stock_levels where branch_id=1 and equipment_id=${INV5}`, [], (r) => r.on_hand === 1);
+await q("   order credited, refund due", "lhr.sales", "select returned_pkr::int r, (total_pkr - returned_pkr - paid_pkr)::int bal from sales_orders where id=$1", [so.id], (r) => r.r === 300000 && r.bal === -100000);
+await q("payment while a refund is due", "lhr.sales", pay(1), [so.id], "deny");
+await q("sales returns a 2nd and 3rd", "lhr.sales", ret, [so.id, 2], "deny");
+await q("sales edits a return", "lhr.sales", n("update order_returns set qty=2 where order_id=$1"), [so.id], "deny");
+await q("manager removes mistaken payment", "lhr.manager", n("delete from order_payments where id=$1"), [p1.id], (r) => r.n === "1");
+await q("   order paid back to 0", "lhr.sales", "select paid_pkr::int p from sales_orders where id=$1", [so.id], (r) => r.p === 0);
+
+const so2 = await q("discounted order (1 × 300k, 30k off)", "lhr.sales", "insert into sales_orders(account_id,branch_id,discount_pkr) values($1,1,0) returning id", [acc.id], (r) => !!r.id);
+await q("   add line", "lhr.sales", `insert into sales_order_items(order_id,branch_id,equipment_id,qty,unit_price_pkr) values($1,0,${INV5},1,300000) returning id`, [so2.id], (r) => !!r.id);
+await q("   discount + confirm", "lhr.sales", "update sales_orders set discount_pkr=30000 where id=$1 returning id", [so2.id], (r) => !!r.id);
+await q("   confirm", "lhr.sales", "update sales_orders set status='confirmed' where id=$1 returning status", [so2.id], (r) => r.status === "confirmed");
+await q("return before dispatch", "lhr.sales", ret, [so2.id, 1], "deny");
+const p2 = await q("   take 270k", "lhr.sales", pay(270000), [so2.id], (r) => !!r.id);
+await q("reopen a paid order", "lhr.sales", n("update sales_orders set status='quotation' where id=$1"), [so2.id], "deny");
+await q("cancel a paid order", "lhr.sales", n("update sales_orders set status='cancelled', cancel_reason='x' where id=$1"), [so2.id], "deny");
+await q("   dispatch", "lhr.sales", "update sales_orders set status='dispatched' where id=$1 returning status", [so2.id], (r) => r.status === "dispatched");
+await q("full return credits the discounted price", "lhr.sales", ret, [so2.id, 1], (r) => r.credit === 270000);
+void p2;
 const t2 = await q("support logs ticket by serial (brand)", "lhr.support", "insert into tickets(branch_id,customer_name,category,unit_id) select 1,'Audit Dealer','fusionsolar_alarm',id from equipment_units where serial_no='AUD-S-1' returning brand, ticket_no", [], (r) => r.brand === "ae_solar" && r.ticket_no.startsWith("AES-T-"));
 void t2;
 
@@ -153,6 +193,83 @@ await q("manager deletes converted lead", "lhr.manager", n("delete from leads wh
 const lost = await q("sales loses a lead", "lhr.sales", "insert into leads(branch_id,customer_name,phone,disco,assigned_to) values(1,'Gone','0302','LESCO',auth.uid()) returning id", [], (r) => !!r.id);
 await q("   mark it lost", "lhr.sales", "update leads set stage='lost', lost_reason='price' where id=$1 returning stage", [lost.id], (r) => r.stage === "lost");
 await q("convert a lost lead", "lhr.sales", "select public.convert_lead_to_account($1) id", [lost.id], "deny");
+
+console.log("--- project payments (014)");
+const ppay = (amt, stage = "advance") => `insert into project_payments(project_id,branch_id,amount_pkr,method,stage,reference) values($1,4,${amt},'bank_transfer','${stage}','TX') returning id, branch_id, brand, created_by = auth.uid() as mine`;
+await q("   project opened at the proposal total", "lhr.sales", "select (contract_value_pkr = (select total_pkr from proposals where id=$2)) same, paid_pkr::int p from projects where id=$1", [pj.id, pr.id], (r) => r.same === true && r.p === 0);
+const contract = Number((await c.query("select contract_value_pkr from projects where id=$1", [pj.id])).rows[0].contract_value_pkr);
+await q("support records project payment", "lhr.support", ppay(1000), [pj.id], "deny");
+await q("engineer records project payment", "lhr.engineer", ppay(1000), [pj.id], "deny");
+await q("KHI manager records project payment", "khi.manager", ppay(1000), [pj.id], "deny");
+await q("sales overpays project", "lhr.sales", ppay(contract + 1), [pj.id], "deny");
+await q("project payment dated next month", "lhr.sales", "insert into project_payments(project_id,branch_id,amount_pkr,paid_on) values($1,1,1,current_date+30) returning id", [pj.id], "deny");
+const pp1 = await q("sales records advance (branch from project)", "lhr.sales", ppay(500000), [pj.id], (r) => r.branch_id === 1 && r.brand === "ae_power" && r.mine === true);
+await q("   project paid_pkr is the sum", "lhr.sales", "select paid_pkr::int p from projects where id=$1", [pj.id], (r) => r.p === 500000);
+await q("sales forges project paid_pkr", "lhr.manager", "update projects set paid_pkr=0 where id=$1 returning paid_pkr::int p", [pj.id], (r) => r.p === 500000);
+await q("engineer raises contract value", "lhr.engineer", n("update projects set contract_value_pkr=contract_value_pkr+1 where id=$1"), [pj.id], "deny");
+await q("manager cuts contract below paid", "lhr.manager", n("update projects set contract_value_pkr=1000 where id=$1"), [pj.id], "deny");
+await q("manager adds a variation (+100k)", "lhr.manager", "update projects set contract_value_pkr=contract_value_pkr+100000 where id=$1 returning contract_value_pkr::bigint v", [pj.id], (r) => Number(r.v) === contract + 100000);
+await q("sales edits a project payment", "lhr.sales", n("update project_payments set amount_pkr=1 where id=$1"), [pp1.id], "deny");
+await q("sales deletes a project payment", "lhr.sales", n("delete from project_payments where id=$1"), [pp1.id], "deny");
+await q("KHI manager can't see the payment", "khi.manager", "select count(*) n from project_payments where id=$1", [pp1.id], (r) => r.n === "0");
+await q("manager removes mistaken payment", "lhr.manager", n("delete from project_payments where id=$1"), [pp1.id], (r) => r.n === "1");
+await q("   project paid back to 0", "lhr.sales", "select paid_pkr::int p from projects where id=$1", [pj.id], (r) => r.p === 0);
+
+console.log("--- proposal revisions (014)");
+const rlead = await q("sales creates lead to quote", "lhr.sales", "insert into leads(branch_id,customer_name,phone,disco,assigned_to) values(1,'Revise Me','0303','LESCO',auth.uid()) returning id", [], (r) => !!r.id);
+const q0 = await q("   first quotation", "lhr.sales", `insert into proposals(${propCols}) values($1,1,'sent',58,1000,0,${PANEL},16,${INV10},1,1,0,0,0,0,0,0,0) returning id, proposal_no, revision`, [rlead.id], (r) => r.revision === 0);
+const revise = (parent, lead) => `insert into proposals(${propCols},revision_of,revision) values('${lead}',1,'sent',58,1000,0,${PANEL},18,${INV10},1,1,0,0,0,0,0,0,0,'${parent}',7) returning id, proposal_no, revision, total_pkr`;
+await q("revise for a different lead", "lhr.sales", revise(q0.id, lead.id), [], "deny");
+const q1 = await q("sales revises (R1 numbering)", "lhr.sales", revise(q0.id, rlead.id), [], (r) => r.revision === 1 && r.proposal_no === `${q0.proposal_no}-R1`);
+await q("   original marked superseded", "lhr.sales", "select superseded_at is not null s, status from proposals where id=$1", [q0.id], (r) => r.s === true && r.status === "sent");
+await q("revise the superseded one again", "lhr.sales", revise(q0.id, rlead.id), [], "deny");
+await q("accept the superseded one", "lhr.sales", n("update proposals set status='accepted' where id=$1"), [q0.id], "deny");
+await q("un-supersede by hand", "lhr.manager", n("update proposals set superseded_at=null where id=$1"), [q0.id], "deny");
+const q2 = await q("revise the revision (R2)", "lhr.sales", revise(q1.id, rlead.id), [], (r) => r.proposal_no === `${q0.proposal_no}-R2`);
+await q("   accept R2 opens the project", "lhr.sales", "update proposals set status='accepted' where id=$1 returning status", [q2.id], (r) => r.status === "accepted");
+await q("   project at R2's total", "lhr.sales", "select (contract_value_pkr = $2::numeric) same from projects where proposal_id=$1", [q2.id, q2.total_pkr], (r) => r.same === true);
+await q("revise an accepted quotation", "lhr.sales", revise(q2.id, rlead.id), [], "deny");
+
+console.log("--- purchasing (014)");
+await q("sales adds a supplier", "lhr.sales", "insert into suppliers(name) values('X') returning id", [], "deny");
+await q("sales can't see suppliers", "lhr.sales", "select count(*) n from suppliers", [], (r) => r.n === "0");
+const sup = await q("manager adds supplier", "lhr.manager", "insert into suppliers(name,phone) values('Audit Huawei Distributor','042') returning id", [], (r) => !!r.id);
+await q("duplicate supplier name", "khi.manager", "insert into suppliers(name) values(' audit huawei distributor ') returning id", [], "deny");
+await q("sales opens a PO", "lhr.sales", "insert into purchase_orders(supplier_id,branch_id) values($1,1) returning id", [sup.id], "deny");
+await q("LHR manager opens KHI PO", "lhr.manager", "insert into purchase_orders(supplier_id,branch_id) values($1,4) returning id", [sup.id], "deny");
+const po = await q("manager opens PO (forced draft, AES-PO no.)", "lhr.manager", "insert into purchase_orders(supplier_id,branch_id,status,po_no) values($1,1,'received','HACK') returning id, status, po_no", [sup.id], (r) => r.status === "draft" && r.po_no.startsWith("AES-PO-"));
+await q("place an empty PO", "lhr.manager", n("update purchase_orders set status='ordered' where id=$1"), [po.id], "deny");
+const poi = await q("manager adds 5 × 10kW at cost", "lhr.manager", `insert into purchase_order_items(po_id,branch_id,equipment_id,qty,unit_cost_pkr,received_qty) values($1,4,${INV10},5,250000,5) returning id, branch_id, received_qty`, [po.id], (r) => r.branch_id === 1 && r.received_qty === 0);
+await q("   PO total recomputed", "lhr.manager", "select total_pkr::int t from purchase_orders where id=$1", [po.id], (r) => r.t === 1250000);
+await q("forge PO total", "lhr.manager", "update purchase_orders set total_pkr=1 where id=$1 returning total_pkr::int t", [po.id], (r) => r.t === 1250000);
+await q("forge received_qty in draft", "lhr.manager", "update purchase_order_items set received_qty=5 where id=$1 returning received_qty", [poi.id], (r) => r.received_qty === 0);
+await q("jump draft -> received", "lhr.manager", n("update purchase_orders set status='received' where id=$1"), [po.id], "deny");
+await q("manager places the order", "lhr.manager", "update purchase_orders set status='ordered' where id=$1 returning status, ordered_at is not null o", [po.id], (r) => r.status === "ordered" && r.o === true);
+await q("edit lines after ordering", "lhr.manager", n("update purchase_order_items set unit_cost_pkr=1 where id=$1"), [poi.id], "deny");
+await q("mark received without goods", "lhr.manager", n("update purchase_orders set status='received' where id=$1"), [po.id], "deny");
+const before = (await c.query(`select coalesce((select on_hand from stock_levels where branch_id=1 and equipment_id=${INV10}),0) h`)).rows[0].h;
+const recv = (u, qty) => q(`${u} receives ${qty}`, u, "select public.receive_purchase_order($1, $2::jsonb, 'GRN-77') n", [po.id, JSON.stringify([{ item_id: poi.id, qty }])], u === "lhr.manager" && qty <= 5 ? (r) => r.n === 1 : "deny");
+await recv("lhr.sales", 1);
+await recv("khi.manager", 1);
+await q("receive more than ordered", "lhr.manager", "select public.receive_purchase_order($1, $2::jsonb) n", [po.id, JSON.stringify([{ item_id: poi.id, qty: 6 }])], "deny");
+await recv("lhr.manager", 3);
+await q("   PO partially received, stock +3", "lhr.manager", `select status, (select on_hand from stock_levels where branch_id=1 and equipment_id=${INV10}) - $2 d, (select count(*) from stock_movements where purchase_order_id=$1) m from purchase_orders where id=$1`, [po.id, before], (r) => r.status === "partially_received" && r.d === 3 && r.m === "1");
+await q("cancel after receiving", "lhr.manager", n("update purchase_orders set status='cancelled', close_reason='x' where id=$1"), [po.id], "deny");
+await q("close short without a reason", "lhr.manager", n("update purchase_orders set status='received' where id=$1"), [po.id], "deny");
+await recv("lhr.manager", 2);
+await q("   PO received in full", "lhr.manager", "select status, received_at is not null r from purchase_orders where id=$1", [po.id], (r) => r.status === "received" && r.r === true);
+await q("receive on a closed PO", "lhr.manager", "select public.receive_purchase_order($1, $2::jsonb) n", [po.id, JSON.stringify([{ item_id: poi.id, qty: 1 }])], "deny");
+await q("manager forges a PO receipt movement", "lhr.manager", `insert into stock_movements(branch_id,equipment_id,qty_change,kind,purchase_order_id) values(1,${INV10},1,'receipt',$1) returning purchase_order_id`, [po.id], (r) => r.purchase_order_id === null);
+await q("delete a received PO", "lhr.manager", n("delete from purchase_orders where id=$1"), [po.id], "deny");
+await q("sales can't see the PO", "lhr.sales", "select count(*) n from purchase_orders where id=$1", [po.id], (r) => r.n === "0");
+await q("KHI manager can't see the PO", "khi.manager", "select count(*) n from purchase_orders where id=$1", [po.id], (r) => r.n === "0");
+const po2 = await q("second PO, ordered then short-closed", "lhr.manager", "insert into purchase_orders(supplier_id,branch_id) values($1,1) returning id", [sup.id], (r) => !!r.id);
+const poi2 = await q("   add 4", "lhr.manager", `insert into purchase_order_items(po_id,branch_id,equipment_id,qty,unit_cost_pkr) values($1,1,${INV10},4,250000) returning id`, [po2.id], (r) => !!r.id);
+await q("   order", "lhr.manager", "update purchase_orders set status='ordered' where id=$1 returning status", [po2.id], (r) => r.status === "ordered");
+await q("   receive 1", "lhr.manager", "select public.receive_purchase_order($1, $2::jsonb) n", [po2.id, JSON.stringify([{ item_id: poi2.id, qty: 1 }])], (r) => r.n === 1);
+await q("   close short with reason", "lhr.manager", "update purchase_orders set status='received', close_reason='Supplier out of stock' where id=$1 returning status", [po2.id], (r) => r.status === "received");
+const po3 = await q("draft PO can be deleted", "lhr.manager", "insert into purchase_orders(supplier_id,branch_id) values($1,1) returning id", [sup.id], (r) => !!r.id);
+await q("   delete it", "lhr.manager", n("delete from purchase_orders where id=$1"), [po3.id], (r) => r.n === "1");
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 await c.query("rollback");

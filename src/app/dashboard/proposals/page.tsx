@@ -6,11 +6,13 @@ import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { brandFromCode, brandName, branchName, CAN } from "@/lib/constants";
 import { formatDate, formatNumber, formatPKR } from "@/lib/format";
+import { TONE } from "@/lib/tones";
 import { PageHeader } from "@/components/app/page-header";
 import { TableSkeleton } from "@/components/app/skeletons";
 import { BranchFilter } from "@/components/app/branch-filter";
 import { BrandFilter } from "@/components/app/brand-filter";
 import { BrandBadge } from "@/components/app/brand";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -44,7 +46,7 @@ async function ProposalsContent({ searchParams }: PageProps<"/dashboard/proposal
 
   let q = supabase
     .from("proposals")
-    .select("id, proposal_no, brand, status, system_kw, total_pkr, payback_years, annual_savings_pkr, created_at, branch_id, lead:leads(customer_name, disco)")
+    .select("id, proposal_no, brand, status, superseded_at, system_kw, total_pkr, payback_years, annual_savings_pkr, created_at, branch_id, lead:leads(customer_name, disco)")
     .order("created_at", { ascending: false });
   if (branchId) q = q.eq("branch_id", branchId);
   if (brand) q = q.eq("brand", brand);
@@ -89,7 +91,7 @@ async function ProposalsContent({ searchParams }: PageProps<"/dashboard/proposal
             {(proposals ?? []).map((p) => {
               const lead = p.lead as unknown as { customer_name: string; disco: string } | null;
               return (
-                <TableRow key={p.id}>
+                <TableRow key={p.id} className={p.superseded_at ? "text-muted-foreground" : undefined}>
                   <TableCell>
                     <Link href={`/dashboard/proposals/${p.id}`} className="font-mono text-xs font-medium text-primary hover:underline">
                       {p.proposal_no}
@@ -105,7 +107,9 @@ async function ProposalsContent({ searchParams }: PageProps<"/dashboard/proposal
                   <TableCell className="text-right tabular-nums">{formatPKR(p.total_pkr)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatPKR(p.annual_savings_pkr)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatNumber(p.payback_years, 1)} yrs</TableCell>
-                  <TableCell><ProposalStatusBadge status={p.status} /></TableCell>
+                  <TableCell>
+                    {p.superseded_at ? <Badge className={TONE.muted}>Superseded</Badge> : <ProposalStatusBadge status={p.status} />}
+                  </TableCell>
                   <TableCell className="text-sm">{formatDate(p.created_at)}</TableCell>
                 </TableRow>
               );

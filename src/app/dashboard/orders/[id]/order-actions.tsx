@@ -3,14 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, CheckCircle2, PackageCheck, Printer, RotateCcw, Trash2, Truck } from "lucide-react";
-import { deleteOrder, recordPayment, setOrderStatus } from "@/lib/actions/orders";
-import { formatPKR } from "@/lib/format";
+import { deleteOrder, setOrderStatus } from "@/lib/actions/orders";
 import type { OrderStatus } from "@/lib/types";
 import { toastResult } from "@/components/app/toast-result";
 import { Field } from "@/components/app/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 /** Status buttons for the order's next steps, plus print. Dispatch takes stock out of the branch. */
@@ -122,49 +120,5 @@ export function OrderActions({
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-/** Total received so far on a confirmed or later order. */
-export function PaymentForm({ id, total, paid, canEdit }: { id: string; total: number; paid: number; canEdit: boolean }) {
-  const [value, setValue] = useState(String(paid));
-  const [pending, startTransition] = useTransition();
-  const balance = total - paid;
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-2 text-sm">
-        <div>
-          <div className="text-xs text-muted-foreground">Total</div>
-          <div className="font-semibold tabular-nums">{formatPKR(total)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground">Received</div>
-          <div className="font-semibold tabular-nums">{formatPKR(paid)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground">Balance</div>
-          <div className={balance > 0 ? "font-semibold tabular-nums text-primary" : "font-semibold tabular-nums"}>{formatPKR(balance)}</div>
-        </div>
-      </div>
-      {canEdit && (
-        <form
-          className="flex items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            startTransition(async () => toastResult(await recordPayment(id, Number(value))));
-          }}
-        >
-          <Field label="Total received to date (PKR)" htmlFor="paid" className="flex-1">
-            <Input id="paid" type="number" min={0} max={total} step={1} value={value} onChange={(e) => setValue(e.target.value)} />
-          </Field>
-          <Button type="button" variant="outline" onClick={() => setValue(String(total))} disabled={pending}>
-            Full
-          </Button>
-          <Button type="submit" disabled={pending || value === "" || Number(value) === paid}>
-            Save
-          </Button>
-        </form>
-      )}
-    </div>
   );
 }

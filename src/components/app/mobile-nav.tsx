@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "./logo";
 import { SidebarNav } from "./sidebar-nav";
 
-export function MobileNav({ isSuperAdmin, dueCount = 0 }: { isSuperAdmin: boolean; dueCount?: number }) {
+export function MobileNav({ isSuperAdmin, canPurchase = false, dueCount = 0 }: { isSuperAdmin: boolean; canPurchase?: boolean; dueCount?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="lg:hidden">
@@ -23,7 +23,7 @@ export function MobileNav({ isSuperAdmin, dueCount = 0 }: { isSuperAdmin: boolea
                 <X />
               </Button>
             </div>
-            <SidebarNav isSuperAdmin={isSuperAdmin} dueCount={dueCount} onNavigate={() => setOpen(false)} />
+            <SidebarNav isSuperAdmin={isSuperAdmin} canPurchase={canPurchase} dueCount={dueCount} onNavigate={() => setOpen(false)} />
           </aside>
         </div>
       )}

@@ -69,7 +69,13 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
   };
 
   const ids = [p.panel_id, p.inverter_id, p.battery_id].filter(Boolean) as string[];
-  const { data: items } = await supabase.from("equipment_catalog").select("*").in("id", ids);
+  const [{ data: items }, { data: newer }, { data: older }] = await Promise.all([
+    supabase.from("equipment_catalog").select("*").in("id", ids),
+    supabase.from("proposals").select("id, proposal_no").eq("revision_of", p.id).maybeSingle(),
+    p.revision_of
+      ? supabase.from("proposals").select("id, proposal_no").eq("id", p.revision_of).maybeSingle()
+      : Promise.resolve({ data: null as { id: string; proposal_no: string } | null }),
+  ]);
   const eq = new Map(((items ?? []) as Equipment[]).map((e) => [e.id, e]));
   const panel = p.panel_id ? eq.get(p.panel_id) : undefined;
   const inverter = p.inverter_id ? eq.get(p.inverter_id) : undefined;
@@ -109,7 +115,7 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
   // Printed under the lead's company. Branch phone lines belong to AE Power, so AE Solar uses its own.
   const company = brandInfo(p.brand);
   const accent = BRAND_ACCENT[p.brand];
-  const phone = p.brand === "ae_power" ? p.branch.phone ?? company.phone : company.phone;
+  const phone = p.brand === "ae_power" ? p.branch.phone ?? company.phone : p.branch.solar_phone ?? company.phone;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -135,16 +141,35 @@ async function ProposalContent({ params }: PageProps<"/dashboard/proposals/[id]"
               }}
             />
           )}
-          <ProposalActions id={p.id} status={p.status} canEdit={CAN.editProposals.includes(profile.role)} />
+          <ProposalActions id={p.id} status={p.status} canEdit={CAN.editProposals.includes(profile.role)} superseded={!!p.superseded_at} />
         </div>
       </div>
+
+      {p.superseded_at && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 print:hidden">
+          Superseded on {formatDate(p.superseded_at)}
+          {newer ? (
+            <>
+              {" "}by{" "}
+              <Link href={`/dashboard/proposals/${newer.id}`} className="font-mono font-medium underline">{newer.proposal_no}</Link>
+            </>
+          ) : null}
+          . This version can no longer be accepted.
+        </p>
+      )}
+      {older && (
+        <p className="text-sm text-muted-foreground print:hidden">
+          Revision {p.revision} of{" "}
+          <Link href={`/dashboard/proposals/${older.id}`} className="font-mono text-primary hover:underline">{older.proposal_no}</Link>
+        </p>
+      )}
 
       <article className="quotation space-y-6 rounded-xl border bg-white p-8 text-[13px] text-zinc-900 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <header className={`flex flex-wrap items-start justify-between gap-4 border-b-4 pb-4 ${accent.border}`}>
           <div>
             <Logo brand={p.brand} />
             <p className="mt-2 max-w-xs text-xs text-zinc-600">
-              {p.branch.address}
+              {p.brand === "ae_power" ? p.branch.address : p.branch.solar_address ?? p.branch.address}
               <br />
               {phone} · {company.email} · {company.website}
             </p>

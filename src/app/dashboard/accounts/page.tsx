@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { requireProfile, resolveBranchFilter } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { brandFromCode, brandName, branchName, CAN } from "@/lib/constants";
+import { brandFromCode, brandName, branchName, CAN, orderBalance } from "@/lib/constants";
 import type { Account } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { TableSkeleton } from "@/components/app/skeletons";
@@ -38,7 +38,7 @@ async function AccountsContent({ searchParams }: PageProps<"/dashboard/accounts"
   const supabase = await createClient();
 
   let aq = supabase.from("accounts").select("*").order("is_active", { ascending: false }).order("name");
-  let oq = supabase.from("sales_orders").select("account_id, status, total_pkr, paid_pkr").neq("status", "cancelled");
+  let oq = supabase.from("sales_orders").select("account_id, status, total_pkr, paid_pkr, returned_pkr").neq("status", "cancelled");
   if (branchId) {
     aq = aq.eq("branch_id", branchId);
     oq = oq.eq("branch_id", branchId);
@@ -59,8 +59,8 @@ async function AccountsContent({ searchParams }: PageProps<"/dashboard/accounts"
     const s = stats.get(o.account_id) ?? { open: 0, total: 0, balance: 0, count: 0 };
     s.count++;
     if (o.status !== "quotation") {
-      s.total += Number(o.total_pkr);
-      s.balance += Number(o.total_pkr) - Number(o.paid_pkr);
+      s.total += Number(o.total_pkr) - Number(o.returned_pkr);
+      s.balance += orderBalance(o);
     }
     if (["quotation", "confirmed", "dispatched"].includes(o.status)) s.open++;
     stats.set(o.account_id, s);
