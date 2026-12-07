@@ -9,6 +9,7 @@ import {
   Boxes,
   Building2,
   CalendarCheck,
+  History,
   CalendarClock,
   ClipboardCheck,
   FileSpreadsheet,
@@ -43,6 +44,9 @@ const NAV = [
 /** Managers and super admins (mirrors CAN.reports). */
 const REPORTS = { href: "/dashboard/reports", label: "Reports", icon: BarChart3 };
 
+/** Managers and super admins (mirrors CAN.audit). */
+const AUDIT = { href: "/dashboard/audit", label: "Audit log", icon: History };
+
 /** Supplier costs stay with managers (mirrors CAN.purchasing). */
 const PURCHASING = { href: "/dashboard/purchasing", label: "Purchasing", icon: ShoppingCart };
 
@@ -63,7 +67,7 @@ export function SidebarNav({
   const due = useLiveDueCount(dueCount);
   // Managers (canPurchase) also get Reports, right after the dashboard.
   const base = canPurchase ? [NAV[0], REPORTS, ...NAV.slice(1)] : NAV;
-  const trade = canPurchase ? [...base, PURCHASING] : base;
+  const trade = canPurchase ? [...base, PURCHASING, AUDIT] : base;
   const items = isSuperAdmin
     ? [
         ...trade,

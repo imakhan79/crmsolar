@@ -9,6 +9,7 @@ import { Logo } from "@/components/app/logo";
 import { SidebarNav } from "@/components/app/sidebar-nav";
 import { MobileNav } from "@/components/app/mobile-nav";
 import { FollowUpReminders } from "@/components/app/follow-up-reminders";
+import { NotificationsMenu } from "@/components/app/notifications-menu";
 import { Button } from "@/components/ui/button";
 
 export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
@@ -72,6 +73,7 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur print:hidden">
           <MobileNav isSuperAdmin={isSuperAdmin} canPurchase={canPurchase} dueCount={dueCount ?? 0} />
           <div className="ml-auto flex items-center gap-3">
+            <NotificationsMenu userId={profile.id} />
             {CAN.followUps.includes(profile.role) && <FollowUpReminders userId={profile.id} />}
             <div className="hidden text-right sm:block">
               <div className="text-sm font-medium leading-tight">{profile.full_name}</div>

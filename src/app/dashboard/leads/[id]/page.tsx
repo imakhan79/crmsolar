@@ -10,6 +10,7 @@ import { daysSince, formatDate, formatDateTime, formatNumber, formatPKR, nowMs }
 import { TONE } from "@/lib/tones";
 import type { FollowUp, FollowUpKind, Lead, ProposalStatus } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { HistoryLink } from "@/components/app/history-link";
 import { Bone } from "@/components/app/skeletons";
 import { BrandBadge } from "@/components/app/brand";
 import { Badge } from "@/components/ui/badge";
@@ -101,6 +102,7 @@ async function LeadContent({ params }: PageProps<"/dashboard/leads/[id]">) {
         description={`${branchName(lead.branch_id)} branch · ${leadStageLabel(lead.stage)} for ${daysSince(lead.stage_changed_at, now)} days`}
       >
         <BrandBadge brand={lead.brand} />
+        {CAN.audit.includes(profile.role) && <HistoryLink id={lead.id} />}
         <Badge className={lead.stage === "closed_won" ? TONE.done : lead.stage === "lost" ? TONE.muted : TONE.active}>{leadStageLabel(lead.stage)}</Badge>
         <LeadActions
           lead={lead}

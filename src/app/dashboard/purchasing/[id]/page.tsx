@@ -9,6 +9,7 @@ import { brandInfo, branchName, CAN } from "@/lib/constants";
 import { formatDate, formatDateTime, formatNumber, formatPKR } from "@/lib/format";
 import type { Branch, Equipment, PoStatus, PurchaseOrder, Supplier } from "@/lib/types";
 import { Logo } from "@/components/app/logo";
+import { HistoryLink } from "@/components/app/history-link";
 import { BRAND_ACCENT } from "@/components/app/brand";
 import { Bone } from "@/components/app/skeletons";
 import { buttonVariants } from "@/components/ui/button";
@@ -141,6 +142,7 @@ async function PoContent({ params }: PageProps<"/dashboard/purchasing/[id]">) {
     <div className="mx-auto max-w-4xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <BackLink />
+        <HistoryLink id={p.id} />
         <div className="flex flex-wrap items-center gap-2">
           <PoActions id={p.id} status={status} hasLines={lines.length > 0} anyReceived={anyReceived} />
         </div>

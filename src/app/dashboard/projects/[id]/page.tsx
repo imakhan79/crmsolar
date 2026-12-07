@@ -9,6 +9,7 @@ import { branchName, CAN, INSTALLATION_STAGES, NET_METERING_STAGES, labelOf } fr
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import type { AmcContract, InstallationStage, NetMeteringStage, Project } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { HistoryLink } from "@/components/app/history-link";
 import { Bone } from "@/components/app/skeletons";
 import { BrandBadge } from "@/components/app/brand";
 import { Badge } from "@/components/ui/badge";
@@ -115,6 +116,7 @@ async function ProjectContent({ params }: PageProps<"/dashboard/projects/[id]">)
     <>
       <PageHeader title={p.customer_name} description={`${p.project_no} · ${branchName(p.branch_id)} branch`}>
         <BrandBadge brand={p.brand} />
+        {CAN.audit.includes(profile.role) && <HistoryLink id={p.id} />}
         <Badge variant="outline">{labelOf(INSTALLATION_STAGES, p.installation_stage as InstallationStage)}</Badge>
         {p.net_metering_stage && <Badge variant="secondary">NM: {labelOf(NET_METERING_STAGES, p.net_metering_stage as NetMeteringStage)}</Badge>}
       </PageHeader>

@@ -11,6 +11,7 @@ import { formatDate, formatNumber, formatPKR } from "@/lib/format";
 import { TONE } from "@/lib/tones";
 import type { Account, Branch, OrderStatus } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { HistoryLink } from "@/components/app/history-link";
 import { Bone } from "@/components/app/skeletons";
 import { BrandBadge, BRAND_ACCENT } from "@/components/app/brand";
 import { Logo } from "@/components/app/logo";
@@ -111,6 +112,7 @@ async function AccountContent({ params, searchParams }: PageProps<"/dashboard/ac
           description={`${labelOf(ACCOUNT_KINDS, a.kind)} · ${branchName(a.branch_id)} branch · ${a.credit_days ? `${a.credit_days} days credit` : "cash (no credit)"}${limit > 0 ? ` · limit ${formatPKR(limit)}` : ""}${owner ? ` · ${owner}` : ""}`}
         >
           <BrandBadge brand={a.brand} />
+          {CAN.audit.includes(profile.role) && <HistoryLink id={a.id} />}
           {!a.is_active && <Badge className={TONE.muted}>Inactive</Badge>}
           {a.phone && <WhatsAppButton phone={a.phone} context="account" vars={{ name: a.contact_person ?? a.name, agent: profile.full_name, brand: a.brand }} />}
           <Link href={`/dashboard/orders?account=${a.id}&status=all`} className={buttonVariants({ variant: "outline" })}>

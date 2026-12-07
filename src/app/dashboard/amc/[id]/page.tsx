@@ -9,6 +9,7 @@ import { branchName, CAN } from "@/lib/constants";
 import { formatDate, formatNumber, formatPKR } from "@/lib/format";
 import type { AmcContract } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
+import { HistoryLink } from "@/components/app/history-link";
 import { Bone } from "@/components/app/skeletons";
 import { BrandBadge } from "@/components/app/brand";
 import { buttonVariants } from "@/components/ui/button";
@@ -90,6 +91,7 @@ async function ContractContent({ params }: PageProps<"/dashboard/amc/[id]">) {
     <>
       <PageHeader title={c.customer_name} description={`${c.contract_no} · ${branchName(c.branch_id)} branch · ${formatDate(c.start_date)} – ${formatDate(c.end_date)}`}>
         <BrandBadge brand={c.brand} />
+        {CAN.audit.includes(profile.role) && <HistoryLink id={c.id} />}
         <AmcPhaseBadge phase={phase} renewed={!!next} />
         {canSell && !next && c.status === "active" && (
           <AmcDialog

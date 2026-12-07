@@ -319,6 +319,53 @@ await q("end before start", "lhr.support", "insert into amc_contracts(branch_id,
 await q("support deletes a contract", "lhr.support", n("delete from amc_contracts where id=$1"), [walk.id], "deny");
 await q("manager deletes unused walk-in AMC", "lhr.manager", n("delete from amc_contracts where id=$1"), [walk.id], (r) => r.n === "1");
 
+console.log("--- notifications (017)");
+const tkNo = (await c.query("select ticket_no from tickets where id=$1", [tk.id])).rows[0]?.ticket_no;
+await q("engineer told of assigned ticket", "lhr.engineer", "select count(*) n from notifications where kind='ticket_assigned' and title like '%'||$1||'%'", [tkNo], (r) => Number(r.n) >= 1);
+await q("sales can't read engineer's alerts", "lhr.sales", "select count(*) n from notifications where user_id=$1", [U["lhr.engineer"]], (r) => r.n === "0");
+await q("sales creates a notification", "lhr.sales", "insert into notifications(user_id,kind,title) values($1,'low_stock','fake') returning id", [U["lhr.engineer"]], "deny");
+await q("engineer rewrites an alert", "lhr.engineer", n("update notifications set title='x' where user_id=auth.uid()"), [], "deny");
+await q("engineer marks alerts read", "lhr.engineer", n("update notifications set read_at=now() where user_id=auth.uid()"), [], (r) => Number(r.n) >= 1);
+await q("lead assignment notifies the owner", "lhr.manager", "update leads set assigned_to=$1 where id=$2 returning id", [U["lhr.engineer"], lhrLead], (r) => !!r.id);
+await q("   engineer has the lead alert", "lhr.engineer", "select count(*) n from notifications where kind='lead_assigned' and href like '%'||$1", [lhrLead], (r) => r.n === "1");
+await q("self-assignment is not notified", "lhr.sales", "update leads set assigned_to=auth.uid() where id=$1 returning id", [lhrLead], (r) => !!r.id);
+await q("   (no alert to yourself)", "lhr.sales", "select count(*) n from notifications where kind='lead_assigned' and href like '%'||$1", [lhrLead], (r) => r.n === "0");
+const h = Number((await c.query(`select on_hand h from stock_levels where branch_id=1 and equipment_id=${INV10}`)).rows[0]?.h ?? 0);
+await c.query(`update equipment_catalog set reorder_level=$1 where id=${INV10}`, [Math.max(h - 1, 1)]);
+await c.query("savepoint sp");
+await q("admin takes 1 off (crosses alert level)", "admin", `insert into stock_movements(branch_id,equipment_id,qty_change,kind,note) values(1,${INV10},-1,'adjustment','count') returning id`, [], (r) => !!r.id);
+await q("   LHR manager told of low stock", "lhr.manager", "select count(*) n from notifications where kind='low_stock'", [], (r) => r.n === "1");
+await q("   another 1 off", "admin", `insert into stock_movements(branch_id,equipment_id,qty_change,kind,note) values(1,${INV10},-1,'adjustment','count') returning id`, [], (r) => !!r.id);
+await q("   no repeat alert", "lhr.manager", "select count(*) n from notifications where kind='low_stock'", [], (r) => r.n === "1");
+const warnT = (await c.query("select id from tickets where branch_id=1 and status in ('open','assigned','in_progress') and assigned_to is not null limit 1")).rows[0];
+if (warnT) {
+  await c.query("select set_config('app.bypass_guards','on',true)");
+  // The SLA is always derived from creation time + priority, so shift the creation time.
+  await c.query("update tickets set created_at = now() + interval '1 hour' - (sla_due_at - created_at) where id=$1", [warnT.id]);
+  await c.query("select set_config('app.bypass_guards','off',true)");
+  // pg_cron runs with no signed-in user: clear the last test user's claims.
+  await c.query("select set_config('request.jwt.claims','',true)");
+  await c.query("select private.sweep_alerts()");
+  await c.query("select private.sweep_alerts()");
+  const sla = (await c.query("select count(*) n from notifications where kind='sla_warning' and dedupe_key=$1", [`sla_warn:${warnT.id}`])).rows[0].n;
+  if (sla !== "1") fails++;
+  console.log(sla === "1" ? "PASS" : "FAIL", "SLA sweep warns once (run twice)".padEnd(44), sla);
+  await c.query("savepoint sp");
+}
+const job = (await c.query("select schedule from cron.job where jobname='crm-alerts'")).rows[0];
+if (job?.schedule !== "*/15 * * * *") fails++;
+console.log(job?.schedule === "*/15 * * * *" ? "PASS" : "FAIL", "sweep scheduled every 15 minutes".padEnd(44), JSON.stringify(job ?? null));
+
+console.log("--- audit log (017)");
+await q("order changes logged with the actor", "lhr.manager", "select count(*) n, bool_and(actor is not null) who from audit_log where table_name='sales_orders' and row_id=$1", [so.id], (r) => Number(r.n) >= 2 && r.who === true);
+await q("   status change old -> new", "lhr.manager", "select changes->'status' s from audit_log where table_name='sales_orders' and row_id=$1 and action='update' and changes ? 'status' order by id limit 1", [so.id], (r) => Array.isArray(r.s) && r.s[0] === "quotation" && r.s[1] === "confirmed");
+await q("payment deletion is logged", "lhr.manager", "select count(*) n from audit_log where table_name='order_payments' and action='delete' and row_id=$1", [p1.id], (r) => r.n === "1");
+await q("sales can't read the audit log", "lhr.sales", "select count(*) n from audit_log", [], (r) => r.n === "0");
+await q("KHI manager can't see LHR entries", "khi.manager", "select count(*) n from audit_log where branch_id=1", [], (r) => r.n === "0");
+await q("manager deletes audit entries", "lhr.manager", n("delete from audit_log where branch_id=1"), [], "deny");
+await q("manager edits an audit entry", "lhr.manager", n("update audit_log set actor=null where branch_id=1"), [], "deny");
+await q("manager writes an audit entry", "lhr.manager", "insert into audit_log(table_name,action,changes) values('x','insert','{}') returning id", [], "deny");
+
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 await c.query("rollback");
 await c.end();

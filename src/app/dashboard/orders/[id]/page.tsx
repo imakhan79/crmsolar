@@ -9,6 +9,7 @@ import { ACCOUNT_KINDS, brandInfo, CAN, EQUIPMENT_TYPES, EXTENDED_WARRANTY_YEARS
 import { formatDate, formatNumber, formatPKR } from "@/lib/format";
 import type { Account, Branch, Equipment, OrderStatus, SalesOrder } from "@/lib/types";
 import { Logo } from "@/components/app/logo";
+import { HistoryLink } from "@/components/app/history-link";
 import { BRAND_ACCENT } from "@/components/app/brand";
 import { Bone } from "@/components/app/skeletons";
 import { WhatsAppButton } from "@/components/app/whatsapp-button";
@@ -219,6 +220,7 @@ async function OrderContent({ params, searchParams }: PageProps<"/dashboard/orde
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <div className="flex flex-wrap items-center gap-1">
           <BackLink />
+          {CAN.audit.includes(profile.role) && <HistoryLink id={o.id} />}
           <Link href={`/dashboard/accounts/${o.account.id}`} className={buttonVariants({ variant: "ghost" })}>
             {o.account.name}
           </Link>
